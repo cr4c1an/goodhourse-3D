@@ -64,7 +64,7 @@ import { cameraCulling } from './visibility';
     for (const group of [...windows, house.devices.pv]) fixedGroups.add(group);
     const dynamic = new Set([
       ...(HV.spatial?.dynamic || []), ...windows, ...house.doors.map(d => d.hinge),
-      ...house.lamps.map(l => l.group), ...house.comps.map(c => c.obj), house.devices.pv
+      ...house.mounted, ...house.comps.map(c => c.obj), house.devices.pv
     ]);
     const batches = [], originals = [], small = [];
     house.root.updateMatrixWorld(true);
@@ -74,7 +74,7 @@ import { cameraCulling } from './visibility';
         if (!o.visible || dynamic.has(o) || fixedGroups.has(o)) return;
         if (o.isMesh && /^lamp_(bulb|shade)_/.test(o.material.name)) o.castShadow = false;
         if (o.isMesh && o.castShadow && o.receiveShadow && !o.material.transparent &&
-            o.geometry.index && o.geometry.attributes.normal && !o.isSkinnedMesh &&
+            o.geometry.index && o.geometry.attributes.normal && !o.isSkinnedMesh && !o.isInstancedMesh &&
             !Array.isArray(o.material) && !o.material.vertexColors) {
           if (!materials.has(o.material)) materials.set(o.material, []);
           materials.get(o.material).push(o);

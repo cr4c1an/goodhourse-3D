@@ -98,26 +98,53 @@ function yard(find, site: T.Group, lawn: number) {
 }
 
 function mounts(house, component, find) {
-  const { g2, gRoof } = house.groups;
+  const { g1, g2, gRoof, gFacade } = house.groups;
   const ray = new T.Raycaster(new T.Vector3(), new T.Vector3(0, 1, 0), 0, .2);
-  function ceiling(o: T.Group) {
-    ray.ray.origin.copy(o.position);
-    return ray.intersectObject(o.position.y < 4 ? g2 : gRoof)[0].point.y;
+  // 记录实际吊点。屋面有高差，按楼层标高判断会留下部分灯盘。
+  type Mount = { obj: T.Object3D, support: T.Group, point: T.Vector3, seat?: T.Matrix4 };
+  const mounted: Mount[] = [];
+  function hang(obj: T.Object3D, support = obj.position.y < 4 ? g2 : gRoof) {
+    ray.ray.origin.copy(obj.position);
+    const { point } = ray.intersectObject(support)[0];
+    const item: Mount = { obj, support, point };
+    mounted.push(item);
+    return item;
   }
-  // 保持灯盘和点光源的烘焙位置，每层的安装座合并成一件。
-  const seats = new Map<T.Group, T.BufferGeometry[]>();
+
+  // 顶灯保持原有烘焙位置，安装座只绘制仍与楼板相连的实例。
+  const seats = new T.InstancedMesh(new T.CylinderGeometry(.122, .122, 1, 24), stone, house.lamps.length);
+  seats.name = 'LampMounts';
+  seats.castShadow = seats.receiveShadow = true;
+  g1.add(seats);
   for (const { group } of house.lamps) {
-    const { x, z } = group.position;
-    const top = bounds(group).max.y, h = ceiling(group) - top;
-    if (!seats.has(group.parent)) seats.set(group.parent, []);
-    seats.get(group.parent).push(cylinder(.122, h, top + h / 2).translate(x, 0, z));
+    const mount = hang(group);
+    const { x, y, z } = mount.point, top = bounds(group).max.y;
+    mount.seat = new T.Matrix4().makeScale(1, y - top, 1).setPosition(x, (y + top) / 2, z);
+    if (group.name.startsWith('HVL001')) {
+      mounted.push({ obj: find('DEC_DINING_PENDANT_01'), support: mount.support, point: mount.point });
+    }
   }
-  seats.forEach((parts, floor) => add(floor, 'LampMounts', merge(parts), stone));
   for (const id of ['HVC000', 'HVC001', 'HVC002', 'HVC003', 'HVC004']) {
     const { obj } = component(id);
     if (id !== 'HVC000') obj.position.x += .42; // 避开相邻灯盘
-    obj.position.y += ceiling(obj) - bounds(obj).max.y;
+    obj.position.y += hang(obj).point.y - bounds(obj).max.y;
   }
+  house.porchLights = [6212, 6218, 6224].map(n => find('grp_' + n));
+  for (const lamp of house.porchLights) hang(lamp, gFacade);
+  house.mounted = mounted.map(m => m.obj);
+  const inside = new T.Vector3();
+  house.updateMounts = (clipped: (p: T.Vector3) => boolean) => {
+    seats.count = 0;
+    for (const { obj, support, point, seat } of mounted) {
+      // 检查板内 1 mm，剖面恰好贴着板底时不留下失去支撑的灯具。
+      inside.copy(point).y += .001;
+      obj.visible = support.visible && !clipped(inside);
+      if (obj.visible && seat) seats.setMatrixAt(seats.count++, seat);
+    }
+    seats.instanceMatrix.needsUpdate = true;
+    house.updatePorchLights?.(clipped);
+  };
+  house.updateMounts(() => false);
   const gas = component('HVC005').obj;
   gas.position.set(2.15, 2.4, bounds(find('mesh_0363')).min.z - .025);
   gas.rotation.y = Math.PI;

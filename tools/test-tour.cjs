@@ -31,6 +31,7 @@ module.exports = async function testTour(page) {
         if (id === 'call' && time > 7.1) check(!document.querySelector('dialog[open]') && safety.callDevice.id === 'CA-02', '切换呼叫设备后物业终端未重置');
         if (id === 'call' && time > 11.1) check(safety.callStatus === '已应答' && safety.callIndex === 1, '第二次呼叫未应答');
         if (id === 'daylight' && time > 12.1 && time < 17) check(devices.winOpen && environment.ach > 5, '气流开关');
+        if (id === 'energy' && time > 6.1 && time < 9.9) check(devices.rainOn && sim.state.hour === 12.5, '正午降雨');
         if (id === 'energy' && time > 16.1) check(!devices.batteryOn && energy.gridNow > 0, '储能断开');
         if (id === 'water' && time > 5 && time < 8) check(themes.green.tankCut && themes.green.tankGroup.position.y < -1.5, '地下剖面');
         if (id === 'water' && time > 10) check(energy.water > 0 && energy.collected > 0, '灌溉水量');
@@ -117,6 +118,48 @@ module.exports = async function testTour(page) {
   assert.equal(await page.locator('#benchReport').isVisible(), false);
   await page.locator('#toolsButton').click();
   await page.locator('#slice1').click();
+  await page.evaluate(() => {
+    const { house, inspector, layers, app } = HV;
+    const seats = house.root.getObjectByName('LampMounts');
+    const pools = app.scene.getObjectByName('GardenLightPools');
+    const pendant = house.root.getObjectByName('DEC_DINING_PENDANT_01');
+    function verify(count, hanging, porch) {
+      if (seats.count !== count || house.lamps.filter(l => l.group.visible).length !== count ||
+          pendant.visible !== hanging || pools.count !== porch + 5 ||
+          house.porchLights.filter(o => o.visible).length !== porch) throw Error('顶灯、安装座、吊灯或门廊光斑残留');
+    }
+    verify(0, false, 0);
+    inspector.slice('y', 2.6);
+    verify(0, false, 0);
+    inspector.slice('y', 5.2);
+    verify(5, true, 3);
+    inspector.slice('x', -.5);
+    verify(4, true, 1);
+    inspector.slice('x', -.5, -1);
+    verify(8, false, 2);
+    inspector.slice(null);
+    verify(12, true, 3);
+    // 吊线与筒灯环不能被合入其他家具，否则隐藏原组后仍会绘制副本。
+    for (const group of [pendant, ...house.porchLights]) group.traverse(o => {
+      if (o.isMesh && !o.layers.test(app.camera.layers)) throw Error('剖切件错误合批 ' + o.name);
+    });
+    layers.roof = false;
+    HV.applyLayers();
+    verify(5, true, 3);
+    layers.cut = true;
+    HV.applyLayers();
+    verify(5, true, 0);
+    HV.select(pendant.children[0], pendant.userData.comp);
+    layers.f2 = false;
+    HV.applyLayers();
+    verify(0, false, 0);
+    if (HV._hi.visible) throw Error('吊灯已隐藏但选中圈残留');
+    Object.assign(layers, { cut: false, roof: true, f2: true });
+    HV.applyLayers();
+    verify(12, true, 3);
+    inspector.slice('y', 1.6);
+  });
+  console.log('通过 · 剖面吊点、顶灯安装座、吊线、门廊筒灯与光斑、反向剖切和图层恢复');
   for (const pass of ['normal','wire','uv','ao','sky','lamp','pbr']) {
     await page.evaluate(async value => {
       document.querySelector('[data-view="' + value + '"]').click();

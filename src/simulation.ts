@@ -17,15 +17,17 @@ function createSimulation() {
   type Devices = typeof defaults;
   type Action = { type: 'device', patch: Partial<Devices> } | { type: 'seek', hour: number } |
     { type: 'play', playing: boolean } | { type: 'speed', speed: number } | { type: 'reset' };
+  type DeviceEvent = { hour: number, devices: Devices };
   interface Timeline {
     hour: number;
     speed: number;
     playing: boolean;
     season: Season;
-    events: { hour: number, devices: Devices }[];
+    events: DeviceEvent[];
+    history: DeviceEvent[] | null;
   }
   function initial(): Timeline {
-    return { hour: 15.2, speed: 1, playing: false, season: defaults.season, events: [] };
+    return { hour: 15.2, speed: 1, playing: false, season: defaults.season, events: [], history: null };
   }
 
   const rad = Math.PI / 180, latitude = 39.9, lat = latitude * rad;
@@ -206,13 +208,42 @@ function createSimulation() {
     for (const listener of listeners) listener(state, force || before?.devices !== state.devices);
     return state;
   }
-  function seek(hour: number) {
+  function move(hour: number, changed = false) {
     timeline.hour = Math.min(21, Math.max(5, hour));
     if (timeline.hour === 21) timeline.playing = false;
-    return sync();
+    return sync(changed);
   }
   function step(seconds: number) {
-    return seek(timeline.hour + seconds * .5 * timeline.speed);
+    return move(timeline.hour + seconds * .5 * timeline.speed);
+  }
+  // 拖动时间轴查看原始记录。播放中的暂停、继续和导览快照保留临时天气。
+  function restoreHistory() {
+    if (!timeline.history) return false;
+    timeline.events = timeline.history;
+    timeline.history = null;
+    cache.length = 1;
+    return true;
+  }
+  function seek(hour: number) {
+    return move(hour, restoreHistory());
+  }
+  function playDay(hour = timeline.hour === 21 ? 5 : timeline.hour) {
+    const { rainOn, rainRate } = state.devices;
+    timeline.playing = true;
+    if (timeline.history && hour === timeline.hour) return sync();
+    const restored = restoreHistory();
+    const start = devicesAt(hour);
+    const differs = (d: Devices) => d.rainOn !== rainOn || d.rainRate !== rainRate;
+    if (!differs(start) && !timeline.events.some(e => e.hour > hour && differs(e.devices))) return move(hour, restored);
+    // 按当前天气播放。保留开窗、用电等设备时间点，沿用同一条水电积分路径。
+    timeline.history = timeline.events;
+    timeline.events = timeline.history.filter(e => e.hour < hour);
+    timeline.events.push({ hour, devices: { ...start, rainOn, rainRate } });
+    for (const e of timeline.history) {
+      if (e.hour > hour) timeline.events.push({ hour: e.hour, devices: { ...e.devices, rainOn, rainRate } });
+    }
+    cache.length = Math.min(cache.length, Math.floor(hour * 60) + 1);
+    return move(hour, true);
   }
   function snapshot() {
     return structuredClone(timeline);
@@ -238,6 +269,7 @@ function createSimulation() {
         timeline.season = season;
         base = { ...defaults, season };
         for (const e of timeline.events) e.devices.season = season;
+        for (const e of timeline.history ?? []) e.devices.season = season;
         cache.length = 1;
       }
       if (Object.keys(patch).length) {
@@ -245,6 +277,7 @@ function createSimulation() {
         if (patch.arm) devices.winOpen = false;
         if (patch.flowOn) devices.winOpen = true;
         if (!devices.winOpen) devices.flowOn = false;
+        timeline.history = null;
         timeline.events = timeline.events.filter(e => e.hour < hour);
         timeline.events.push({ hour, devices });
         cache.length = Math.min(cache.length, Math.floor(hour * 60) + 1);
@@ -266,7 +299,7 @@ function createSimulation() {
       cache.length = Math.min(cache.length, Math.floor(hour * 60) + 1);
       return sync(true);
     },
-    dispatch, step, seek, snapshot, restore, reset
+    dispatch, step, seek, playDay, snapshot, restore, reset
   };
 }
 

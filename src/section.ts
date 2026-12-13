@@ -108,6 +108,8 @@ export function sectionGeometry(geometry: T.BufferGeometry) {
     }
   }
 
+  const clipped = (point: T.Vector3) => active && plane.distanceToPoint(point) < 0;
+
   function slice(axis: Axis | null, offset = 0, sign = 1) {
     if (axis) {
       plane.normal.set(0, 0, 0)[axis] = -sign;
@@ -123,8 +125,9 @@ export function sectionGeometry(geometry: T.BufferGeometry) {
         m.needsUpdate = true;
       }
     }
+    HV.house.updateMounts(clipped);
     HV.select(null);
     HV.perf.invalidate();
   }
-  return { slice, surface, clipped: (point: T.Vector3) => active && plane.distanceToPoint(point) < 0 };
+  return { slice, surface, clipped };
 }

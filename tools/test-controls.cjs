@@ -5,6 +5,18 @@ module.exports = async function testControls(page, capture = async () => {}) {
   const check = await page.evaluate(() => {
     const { sim, ui, themes, app } = HV;
     function verify(pass, msg) { if (!pass) throw Error(msg); }
+    sim.seek(8 + 51 / 60);
+    themes.toggle('rain');
+    sim.seek(8.75);
+    document.getElementById('dockPlay').click();
+    sim.step(.5);
+    verify(!sim.state.devices.rainOn && !app.rain.lines.visible && app.skyUniforms.rain.value === 0 &&
+      document.getElementById('dockWeather').value === '0', '普通播放跨过历史降雨时天气改变');
+    document.getElementById('dockPlay').click();
+    sim.seek(9);
+    verify(app.rain.lines.visible && app.skyUniforms.rain.value === 1 &&
+      document.getElementById('dockWeather').value === '1', '拖动时间轴未恢复历史天气');
+    sim.reset();
     ui.setTheme('green');
     sim.seek(9);
     const full = sim.state.energy.gen;

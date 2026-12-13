@@ -226,6 +226,7 @@ export function start() {
     HV.contactShadows[1].visible = L.f2;
     house.groups.gFacade.visible = !L.cut;
     house.groups.gF1.visible = true;
+    house.updateMounts(HV.inspector.clipped);
     HV.ui.clearHiddenSelection();
     labelLayer.style.display = L.labels ? 'block' : 'none';
   };

@@ -96,6 +96,17 @@ const { buildSync, transformSync } = require('esbuild');
   }
   assert.equal(find('DEC_DINING_PENDANT_01').parent.name, 'FURN1');
   onTop(find('mesh_2661'), find('metal_black_matte_4134'));
+  // 使用实际楼板底面，6.95 m 的水平剖面只保留二层较低处的两个吊点。
+  const mounts = find('LampMounts');
+  const pendant = find('DEC_DINING_PENDANT_01');
+  for (const [height, count, sensors] of [[2.5,0,0], [3.4,0,0], [3.45,5,3], [6.9,5,3], [6.95,7,4], [7,12,5]]) {
+    HV.house.updateMounts(p => p.y > height);
+    assert.equal(mounts.count, count);
+    assert.equal(HV.house.lamps.filter(l => l.group.visible).length, count);
+    assert.equal(pendant.visible, count > 0);
+    assert.equal(HV.house.comps.filter(c => /^HVC00[0-4]/.test(c.obj.name) && c.obj.visible).length, sensors);
+  }
+  assert.ok(find('FUR_LIVING_LAMP_01').visible && find('DEC_BED1_LAMP_01').visible);
   onTop(find('metal_black_matte_2879'), find('mesh_0015'));
   onTop(find('wood_walnut_v_2881'), find('metal_black_matte_2879'));
   for (const id of [4166, 4168, 4170, 4172, 4174]) {

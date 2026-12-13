@@ -273,17 +273,26 @@ function lamps(scene: T.Scene, shade: T.Texture) {
   // 暖光叠加到石板，保持实时灯池留给室内。灯帽和杆身仍由原模型提供。
   const spots = [
     [3.1, -.417, 8.6, 2.45], [-3.4, -.417, 8.2, 2.45], [.4, -.417, 11.2, 2.45],
-    [-4.6, -.488, 6.6, 2.45], [.6, -.417, 8.2, 1.38],
-    [-1.05, .031, 4.28, 2.1], [0, .031, 4.28, 2.1], [1.05, .031, 4.28, 2.1]
+    [-4.6, -.488, 6.6, 2.45], [.6, -.417, 8.2, 1.38]
   ];
   const floor = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
     new T.MeshBasicMaterial({ map: shade, color: 0xffad58, transparent: true, depthWrite: false,
-      blending: T.AdditiveBlending, toneMapped: false }), spots.length);
+      blending: T.AdditiveBlending, toneMapped: false }), spots.length + 3);
   floor.name = 'GardenLightPools';
   const m = new T.Matrix4();
   spots.forEach(([x, y, z, size], i) => {
     floor.setMatrixAt(i, m.makeScale(size, 1, size).setPosition(x, y, z));
   });
+  // 门廊筒灯和地上的暖光跟随同一处吊点，庭院灯不受屋顶图层影响。
+  const center = new T.Vector3();
+  HV.house.updatePorchLights = clipped => {
+    floor.count = spots.length;
+    for (const lamp of HV.house.porchLights) {
+      center.set(lamp.position.x, .031, lamp.position.z);
+      if (lamp.visible && !clipped(center)) floor.setMatrixAt(floor.count++, m.makeScale(2.1, 1, 2.1).setPosition(center));
+    }
+    floor.instanceMatrix.needsUpdate = true;
+  };
   floor.frustumCulled = false;
   scene.add(floor);
   return floor;

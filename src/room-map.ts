@@ -190,8 +190,7 @@
     else if (key === 'reset') since = Math.round(HV.themes.comfort.hour * 60);
     else if (key === 'replay') {
       since = 300;
-      HV.themes.comfort.setHour(5);
-      if (!HV.themes.comfort.playing) HV.themes.playDay();
+      HV.themes.playDay(true);
     } else return HV.themes.toggle(key);
     HV.ui.renderPanel(true);
   });

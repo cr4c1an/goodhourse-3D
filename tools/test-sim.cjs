@@ -29,6 +29,41 @@ function balance(e) {
   assert.ok(e.tank >= .9 - 1e-8 && e.tank <= 3 && e.battery >= 0 && e.battery <= e.capacity);
 }
 
+// 底栏“播放一天”沿用启动时的天气。拖动时间轴仍能查看曾经的降雨和设备记录。
+sim.reset();
+sim.playDay(5);
+assert.equal(sim.step(32).energy.collected, 0);
+sim.seek(8 + 51 / 60);
+change({ rainOn: true });
+sim.seek(9);
+change({ winOpen: true });
+sim.seek(10);
+change({ rainOn: false });
+const recorded = sim.seek(21).energy;
+near(recorded.collected, 1.38);
+assert.equal(sim.playDay().hour, 5);
+sim.step(8);
+assert.ok(!sim.state.devices.rainOn && sim.state.devices.winOpen);
+assert.equal(sim.state.energy.collected, 0);
+sim.dispatch({ type: 'play', playing: false });
+const paused = sim.snapshot();
+sim.reset();
+sim.restore(paused);
+sim.playDay();
+assert.equal(sim.step(2).energy.collected, 0);
+assert.equal(sim.seek(9).devices.rainOn, true);
+near(sim.seek(21).energy.gen, recorded.gen);
+near(sim.state.energy.collected, recorded.collected);
+change({ rainOn: true, rainRate: 10 });
+assert.equal(sim.playDay().hour, 5);
+near(sim.step(12).energy.collected, 4.8);
+assert.ok(sim.state.devices.rainOn && sim.state.devices.winOpen);
+change({ rainOn: false });
+assert.equal(sim.state.energy.rainNow, 0);
+near(sim.step(2).energy.collected, 4.8);
+balance(sim.state.energy);
+console.log('通过 · 普通播放沿用晴雨与雨强、暂停还原、设备回放、手动停雨和原始天气记录');
+
 sim.reset();
 const dawn = sim.seek(5).energy;
 assert.ok(dawn.batteryNow < 0 && dawn.pvNow === 0);

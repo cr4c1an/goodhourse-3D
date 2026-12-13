@@ -165,7 +165,7 @@
         m.emissive.copy(lampColor.value);
         m.emissiveIntensity = levels.value[i];
       }
-      if (!nearby || k < .01 || (!HV.layers.f2 && l.world.y > 4)) return;
+      if (!nearby || k < .01 || !l.group.visible || !l.group.parent.visible || HV.inspector.clipped(l.world)) return;
       const d2 = pos.distanceToSquared(l.world);
       if (d2 > 54) return;
       l.score = l.light.intensity / (1 + d2) * (l.chosen ? 1.18 : 1);

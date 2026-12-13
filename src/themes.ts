@@ -100,11 +100,11 @@ import { rainTank } from './underground';
     const st = document.getElementById('sunText');
     if (st) st.textContent = fmt(C.hour) + ' · ' + dirName(C.hour);
   }
-  TH.playDay = function () {
-    if (!C.playing && C.hour >= 21) C.setHour(5);
-    C.playing = !C.playing;
+  TH.playDay = function (morning = false) {
+    if (C.playing && !morning) C.playing = false;
+    else sim.playDay(morning ? 5 : undefined);
     HV.ui.buildDock();
-    HV.ui.toast(C.playing ? '开始播放一天（05:00–21:00）' : '已暂停');
+    HV.ui.toast(C.playing ? '按当前天气播放，可随时切换晴雨' : '已暂停');
   };
 
   function dirName(h) {
@@ -1170,6 +1170,7 @@ import { rainTank } from './underground';
       l.data = c.data;
       l.key = KEYLBL.some(function (k) { return c.data.name.indexOf(k) >= 0; });
       l.check = function () {
+        if (!c.obj.visible) return false;
         if (SAFE.scene === 'call') return c.data === SAFE.callDevice;
         if (SAFE.scene === 'fire') return c.data === SAFE.detector || c.data.type === 'light';
         return HV.themes.active === 'safety' && (l.key || c.data.status !== 'ok');
