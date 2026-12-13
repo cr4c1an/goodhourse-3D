@@ -5,6 +5,7 @@
 (function () {
   const T = THREE;
   const HV = (window.HV = window.HV || {});
+  const rnd = HV.randomStream(20261203);
   const U = HV.util, M = HV.mat, F = U.F;
 
   /* ---------------- 基本尺寸 ---------------- */
@@ -886,7 +887,7 @@
       function hedge(x, z, w, d) {
         for (let i = 0; i < Math.max(2, Math.round((w + d) / 0.8)); i++) {
           const p = F.shrub(0.42);
-          p.position.set(x + (Math.random() - 0.5) * w, H.GY + 0.3, z + (Math.random() - 0.5) * d);
+          p.position.set(x + (rnd() - 0.5) * w, H.GY + 0.3, z + (rnd() - 0.5) * d);
           gExt.add(p);
         }
       }
@@ -898,7 +899,7 @@
       [[-9.5, 4.0, 3.0], [-10.5, -3.5, 2.6], [9.6, -4.6, 3.2], [10.2, 3.2, 2.8], [-4.5, 13, 3.4], [5.2, 13.5, 3.0], [11.5, 9.5, 2.4]].forEach(function (p) {
         const t = F.tree(p[2], 1.15, 0);
         t.position.set(p[0], H.GY, p[1]);
-        t.rotation.y = Math.random() * 3;
+        t.rotation.y = rnd() * 3;
         gExt.add(t);
       });
       // 入口种植池

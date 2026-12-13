@@ -4,6 +4,7 @@
 (function () {
   const T = THREE;
   const HV = (window.HV = window.HV || {});
+  const rnd = HV.randomStream(20261202);
   const M = HV.mat;
 
   const geoCache = new Map();
@@ -292,12 +293,12 @@
     for (let i = 0; i < rows; i++) {
       let x = -w / 2 + 0.08;
       while (x < w / 2 - 0.12) {
-        const bw = 0.03 + Math.random() * 0.04;
-        const bh = 0.2 + Math.random() * 0.1;
-        const cm = [M.fabric2, M.fabric3, M.leather, M.white][(Math.random() * 4) | 0];
+        const bw = 0.03 + rnd() * 0.04;
+        const bh = 0.2 + rnd() * 0.1;
+        const cm = [M.fabric2, M.fabric3, M.leather, M.white][(rnd() * 4) | 0];
         box({ w: bw, h: bh, d: 0.18, mat: cm, x: x, y: (h / rows) * i + bh / 2 + 0.02, z: 0.02, parent: g, shadow: false });
         x += bw + 0.006;
-        if (Math.random() < 0.12) x += 0.1;
+        if (rnd() < 0.12) x += 0.1;
       }
     }
     return g;
@@ -332,13 +333,13 @@
     const potMat = kind === 1 ? M.concrete : M.ceramic;
     cyl({ rt: 0.13 * s, rb: 0.1 * s, h: 0.26 * s, mat: potMat, y: 0.13 * s, parent: g, seg: 12 });
     cyl({ r: 0.12 * s, h: 0.02, mat: M.trunk, y: 0.26 * s, parent: g });
-    const n = 5 + Math.floor(Math.random() * 3);
+    const n = 5 + Math.floor(rnd() * 3);
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + Math.random();
-      const rr = (0.1 + Math.random() * 0.09) * s;
+      const a = (i / n) * Math.PI * 2 + rnd();
+      const rr = (0.1 + rnd() * 0.09) * s;
       sph({
-        r: (0.16 + Math.random() * 0.1) * s, mat: [M.plantA, M.plantB, M.plantC][(Math.random() * 3) | 0],
-        x: Math.cos(a) * rr, y: (0.36 + Math.random() * 0.26) * s, z: Math.sin(a) * rr,
+        r: (0.16 + rnd() * 0.1) * s, mat: [M.plantA, M.plantB, M.plantC][(rnd() * 3) | 0],
+        x: Math.cos(a) * rr, y: (0.36 + rnd() * 0.26) * s, z: Math.sin(a) * rr,
         sy: 0.8, parent: g
       });
     }
@@ -351,7 +352,7 @@
     cyl({ rt: 0.09, rb: 0.17, h: th, mat: M.trunk, y: th / 2, seg: 8, parent: g });
     // 分枝
     for (let i = 0; i < 3; i++) {
-      const a = i / 3 * Math.PI * 2 + Math.random();
+      const a = i / 3 * Math.PI * 2 + rnd();
       cyl({
         r: 0.045, h: r * 0.8, mat: M.trunk, x: Math.cos(a) * 0.18, y: th * 0.95,
         z: Math.sin(a) * 0.18, rz: Math.cos(a) * 0.5, rx: -Math.sin(a) * 0.5, parent: g, seg: 6
@@ -363,13 +364,13 @@
       sph({
         r: rr, mat: i % 2 ? M.plantB : M.plantC,
         y: th + rr * 0.55 + i * r * 0.42, sx: 1, sy: 0.78, sz: 1,
-        x: (Math.random() - 0.5) * r * 0.2, z: (Math.random() - 0.5) * r * 0.2,
+        x: (rnd() - 0.5) * r * 0.2, z: (rnd() - 0.5) * r * 0.2,
         parent: g, seg: 10, seg2: 8
       });
     }
     // 侧枝团
     for (let i = 0; i < 2; i++) {
-      const a = Math.random() * Math.PI * 2;
+      const a = rnd() * Math.PI * 2;
       sph({ r: r * 0.42, mat: M.plantA, x: Math.cos(a) * r * 0.62, y: th + r * 0.3, z: Math.sin(a) * r * 0.62, sy: 0.8, parent: g, seg: 8, seg2: 6 });
     }
     return g;
@@ -379,8 +380,8 @@
     const g = new T.Group();
     for (let i = 0; i < 4; i++) {
       sph({
-        r: r * (0.7 + Math.random() * 0.4), mat: i % 2 ? M.plantA : M.plantC,
-        x: (Math.random() - 0.5) * r * 1.1, y: r * 0.6, z: (Math.random() - 0.5) * r * 1.1,
+        r: r * (0.7 + rnd() * 0.4), mat: i % 2 ? M.plantA : M.plantC,
+        x: (rnd() - 0.5) * r * 1.1, y: r * 0.6, z: (rnd() - 0.5) * r * 1.1,
         sy: 0.75, parent: g, seg: 9, seg2: 7
       });
     }

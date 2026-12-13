@@ -6,6 +6,15 @@
   if (T.ColorManagement) T.ColorManagement.legacyMode = false;
   const HV = (window.HV = window.HV || {});
 
+  // 复用家具贴图的固定序列。材质、摆件和场地各用一组，避免彼此影响。
+  HV.randomStream = function (seed) {
+    return function () {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+  };
+  const rnd = HV.randomStream(20261201);
+
   /* ---------- canvas 工具 ---------- */
   function cv(w, h) {
     const c = document.createElement('canvas');
@@ -16,7 +25,7 @@
     const img = ctx.getImageData(0, 0, w, h);
     const d = img.data;
     for (let i = 0; i < d.length; i += 4) {
-      const n = (Math.random() - 0.5) * amount;
+      const n = (rnd() - 0.5) * amount;
       d[i] += n; d[i + 1] += n; d[i + 2] += n;
       if (alpha) d[i + 3] = d[i + 3];
     }
@@ -51,23 +60,23 @@
         const by = r * bh;
 
         // 板面：底色轻微波动
-        const g0 = 118 + Math.random() * 20;   // 深灰：现代石材幕墙的常见基调，与米白墙形成明暗关系
-        const tint = Math.random() * 6 - 3;
+        const g0 = 118 + rnd() * 20;   // 深灰：现代石材幕墙的常见基调，与米白墙形成明暗关系
+        const tint = rnd() * 6 - 3;
         x.fillStyle = 'rgb(' + (g0 | 0) + ',' + (g0 | 0) + ',' + ((g0 - 5 + tint) | 0) + ')';
         x.fillRect(bx + GAP, by + GAP, bw - GAP * 2, bh - GAP * 2);
 
         // 天然石纹：细长层理，低对比
         x.globalAlpha = 0.07;
         for (let k = 0; k < 14; k++) {
-          const yy = by + GAP + 4 + Math.random() * (bh - GAP * 2 - 8);
-          x.strokeStyle = Math.random() > 0.45 ? '#ffffff' : '#3a3934';
-          x.lineWidth = 0.6 + Math.random() * 1.6;
+          const yy = by + GAP + 4 + rnd() * (bh - GAP * 2 - 8);
+          x.strokeStyle = rnd() > 0.45 ? '#ffffff' : '#3a3934';
+          x.lineWidth = 0.6 + rnd() * 1.6;
           x.beginPath();
           x.moveTo(bx + GAP, yy);
           x.bezierCurveTo(
-            bx + bw * 0.3, yy + (Math.random() - 0.5) * 10,
-            bx + bw * 0.65, yy + (Math.random() - 0.5) * 10,
-            bx + bw - GAP, yy + (Math.random() - 0.5) * 8
+            bx + bw * 0.3, yy + (rnd() - 0.5) * 10,
+            bx + bw * 0.65, yy + (rnd() - 0.5) * 10,
+            bx + bw - GAP, yy + (rnd() - 0.5) * 8
           );
           x.stroke();
         }
@@ -92,7 +101,7 @@
     x.fillStyle = '#2b1c11'; x.fillRect(0, 0, S, S);
     const n = 12, w = S / n;
     for (let i = 0; i < n; i++) {
-      const base = 140 + Math.random() * 40;
+      const base = 140 + rnd() * 40;
       const g = x.createLinearGradient(i * w, 0, i * w + w, 0);
       g.addColorStop(0, 'rgb(' + (base * 0.62 | 0) + ',' + (base * 0.4 | 0) + ',' + (base * 0.24 | 0) + ')');
       g.addColorStop(0.35, 'rgb(' + (base | 0) + ',' + (base * 0.67 | 0) + ',' + (base * 0.42 | 0) + ')');
@@ -104,9 +113,9 @@
       x.globalAlpha = 0.14;
       for (let k = 0; k < 5; k++) {
         x.strokeStyle = '#3a2413';
-        x.lineWidth = 0.8 + Math.random();
+        x.lineWidth = 0.8 + rnd();
         x.beginPath();
-        const xx = i * w + 3 + Math.random() * (w - 6);
+        const xx = i * w + 3 + rnd() * (w - 6);
         x.moveTo(xx, 0);
         x.bezierCurveTo(xx + 3, S * 0.3, xx - 3, S * 0.6, xx + 1, S);
         x.stroke();
@@ -126,7 +135,7 @@
       const off = (r % 2) * (S / 3);
       for (let i = -1; i < 3; i++) {
         const bx = i * (S / 2) + off;
-        const b = 140 + Math.random() * 40;
+        const b = 140 + rnd() * 40;
         x.fillStyle = 'rgb(' + (b | 0) + ',' + (b * 0.72 | 0) + ',' + (b * 0.5 | 0) + ')';
         x.fillRect(bx + 1, r * rh + 1, S / 2 - 2, rh - 2);
         x.globalAlpha = 0.16;
@@ -134,7 +143,7 @@
           x.strokeStyle = '#5a3c22';
           x.lineWidth = 0.8;
           x.beginPath();
-          const yy = r * rh + 2 + Math.random() * (rh - 4);
+          const yy = r * rh + 2 + rnd() * (rh - 4);
           x.moveTo(bx + 2, yy);
           x.bezierCurveTo(bx + 80, yy + 2, bx + 160, yy - 2, bx + S / 2 - 2, yy);
           x.stroke();
@@ -152,7 +161,7 @@
     x.fillStyle = gap || '#b9b7b1'; x.fillRect(0, 0, S, S);
     const n = S / size;
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-      const v = base + Math.random() * 10 - 5;
+      const v = base + rnd() * 10 - 5;
       x.fillStyle = 'rgb(' + (v | 0) + ',' + (v | 0) + ',' + ((v - 3) | 0) + ')';
       x.fillRect(i * size + 1.5, j * size + 1.5, size - 3, size - 3);
     }
@@ -165,11 +174,11 @@
     const S = 512, c = cv(S, S), x = c.getContext('2d');
     x.fillStyle = '#415c31'; x.fillRect(0, 0, S, S);
     for (let i = 0; i < 5000; i++) {
-      const g = 70 + Math.random() * 70;
-      x.strokeStyle = 'rgba(' + (g * 0.55 | 0) + ',' + (g | 0) + ',' + (g * 0.42 | 0) + ',' + (0.3 + Math.random() * 0.5) + ')';
-      x.lineWidth = 1 + Math.random();
-      const xx = Math.random() * S, yy = Math.random() * S;
-      x.beginPath(); x.moveTo(xx, yy); x.lineTo(xx + (Math.random() - 0.5) * 4, yy - 4 - Math.random() * 6); x.stroke();
+      const g = 70 + rnd() * 70;
+      x.strokeStyle = 'rgba(' + (g * 0.55 | 0) + ',' + (g | 0) + ',' + (g * 0.42 | 0) + ',' + (0.3 + rnd() * 0.5) + ')';
+      x.lineWidth = 1 + rnd();
+      const xx = rnd() * S, yy = rnd() * S;
+      x.beginPath(); x.moveTo(xx, yy); x.lineTo(xx + (rnd() - 0.5) * 4, yy - 4 - rnd() * 6); x.stroke();
     }
     return c;
   }
@@ -179,12 +188,12 @@
     const S = 512, c = cv(S, S), x = c.getContext('2d');
     x.fillStyle = '#9d9a92'; x.fillRect(0, 0, S, S);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
-      const v = 156 + Math.random() * 22;
+      const v = 156 + rnd() * 22;
       x.fillStyle = 'rgb(' + (v | 0) + ',' + (v - 2 | 0) + ',' + (v - 8 | 0) + ')';
       x.fillRect(i * 128 + 3, j * 128 + 3, 122, 122);
       x.globalAlpha = 0.06;
       x.fillStyle = '#000';
-      for (let k = 0; k < 30; k++) x.fillRect(i * 128 + 6 + Math.random() * 116, j * 128 + 6 + Math.random() * 116, 3, 3);
+      for (let k = 0; k < 30; k++) x.fillRect(i * 128 + 6 + rnd() * 116, j * 128 + 6 + rnd() * 116, 3, 3);
       x.globalAlpha = 1;
     }
     noise(x, S, S, 10);
@@ -196,9 +205,9 @@
     const S = 256, c = cv(S, S), x = c.getContext('2d');
     x.fillStyle = 'rgb(' + r + ',' + g + ',' + b + ')'; x.fillRect(0, 0, S, S);
     for (let i = 0; i < 9000; i++) {
-      const v = Math.random() * 22 - 11;
+      const v = rnd() * 22 - 11;
       x.fillStyle = 'rgba(' + (r + v | 0) + ',' + (g + v | 0) + ',' + (b + v | 0) + ',0.5)';
-      x.fillRect(Math.random() * S, Math.random() * S, 2, 2);
+      x.fillRect(rnd() * S, rnd() * S, 2, 2);
     }
     return c;
   }
@@ -248,7 +257,7 @@
     const rows = 10, rh = S / rows;
     for (let r = 0; r < rows; r++) {
       const y = r * rh;
-      const g = 46 + Math.random() * 9;
+      const g = 46 + rnd() * 9;
       x.fillStyle = 'rgb(' + (g + 2 | 0) + ',' + (g + 3 | 0) + ',' + (g + 4 | 0) + ')';
       x.fillRect(0, y + 1.2, S, rh - 2.2);
       x.fillStyle = 'rgba(255,240,220,0.10)';
@@ -263,8 +272,8 @@
       }
     }
     for (let i = 0; i < 2600; i++) {
-      x.fillStyle = 'rgba(' + (Math.random() > 0.5 ? '255,255,255' : '0,0,0') + ',' + (Math.random() * 0.05) + ')';
-      x.fillRect(Math.random() * S, Math.random() * S, 2, 2);
+      x.fillStyle = 'rgba(' + (rnd() > 0.5 ? '255,255,255' : '0,0,0') + ',' + (rnd() * 0.05) + ')';
+      x.fillRect(rnd() * S, rnd() * S, 2, 2);
     }
     return cv;
   }

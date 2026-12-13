@@ -36,8 +36,7 @@
     return t;
   }
   // 伪随机（保证每次刷新贴图一致，避免导出前后不一致）
-  let _seed = 20261204;
-  function rnd() { _seed = (_seed * 16807) % 2147483647; return _seed / 2147483647; }
+  const rnd = HV.randomStream(20261204);
 
   /* 平纹亚麻 / 棉麻：细密经纬 + 竹节 */
   function linenCanvas(base, thread) {
@@ -379,8 +378,7 @@
       const g = new T.SphereGeometry(0.5, 20, 14);
       const p = g.attributes.position;
       const pr = power || 0.62;
-      let s = 9001 + (seed || 0) * 733;
-      function rr() { s = (s * 16807) % 2147483647; return s / 2147483647; }
+      const rr = HV.randomStream(9001 + (seed || 0) * 733);
       for (let i = 0; i < p.count; i++) {
         let x = p.getX(i) * 2, y = p.getY(i) * 2, z = p.getZ(i) * 2;
         x = Math.sign(x) * Math.pow(Math.abs(x), pr);

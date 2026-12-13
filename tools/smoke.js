@@ -1,10 +1,25 @@
-/* 在成品上验证双击和 HTTP 两个入口，覆盖四个主题与首张图集资源。 */
+/* 用 Edge 检查双击和 HTTP 两个成品入口，再核对建模页的空间与布局。 */
 const assert = require('node:assert/strict');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { ROOT } = require('./project');
-const { openPage } = require('./browser');
+const { openPage, exportURL } = require('./browser');
 const serve = require('./serve');
+
+async function checkLayout(page) {
+  await page.goto(exportURL);
+  return page.evaluate(() => {
+    const report = HV.Spatial.run(HV.house, { fix: false });
+    if (report.before.counts.ACTIONABLE) throw Error('建模页存在空间冲突，请运行 node tools/qa-spatial.js');
+    const boxes = [];
+    HV.house.root.traverse(o => {
+      if (!o.isMesh) return;
+      const box = new THREE.Box3().setFromObject(o);
+      boxes.push([...box.min.toArray(), ...box.max.toArray()]);
+    });
+    return boxes;
+  });
+}
 
 async function run() {
   const root = path.join(ROOT, 'dist');
@@ -104,6 +119,13 @@ async function run() {
     await page.locator('#gGrid img').first().evaluate(img => img.decode());
     assert.deepEqual(errs, []);
     console.log('通过 · 呼叫、开窗、雨水、影音、图集');
+
+    const first = await checkLayout(page);
+    const second = await checkLayout(page);
+    assert.deepEqual(errs, []);
+    assert.equal(second.length, first.length);
+    first.forEach((box, i) => assert.deepEqual(second[i], box, '重复建模时第 ' + i + ' 个网格的包围盒变化'));
+    console.log('通过 · 空间校验，连续建模两次的', first.length, '个网格包围盒一致');
   } finally {
     await browser.close();
     server.close();

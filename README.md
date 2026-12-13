@@ -20,7 +20,7 @@
 | `node tools/embed-assets.js` | 在模型或语义表更新后，同步住宅和场地两份离线副本 |
 | `node tools/build-dist.js` | 从当前 GLB 生成支持双击与 HTTP 的 `dist/`，不回写源码 |
 | `python tools/zip-dist.py` | 把已经构建好的 `dist/` 打成 `house-viewer-deliverable.zip` |
-| `npm test` | 先检查、构建，再用 Edge 在成品上测试两种入口、四个主题、分布和图集 |
+| `npm test` | 先检查、构建，再用 Edge 在成品上测试两种入口、四个主题、分布、图集以及重复建模时的布局一致性 |
 
 只有浏览器自动化工具需要额外依赖。先安装 Edge，在项目根目录执行一次 `npm install --no-package-lock` 安装 playwright-core。预览、静态检查与构建只用 Node 内置模块。
 
