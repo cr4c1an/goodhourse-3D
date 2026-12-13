@@ -178,41 +178,44 @@
 
   /* ---------------- 选择 / 悬停 ---------------- */
   const ray = new T.Raycaster();
-  const mouse = new T.Vector2(-2, -2);
-  let hovered = null;
+  ray.layers.enable(1);
+  const mouse = new T.Vector2();
+  const targets = [];
+  let hovered = null, pendingMove = null;
 
+  // 使用原构件做拾取。剖切掉的整层、场地、粒子和接触阴影不进入候选集。
+  HV.pickAt = function (x, y) {
+    ray.setFromCamera(mouse.set(x, y), camera);
+    targets.length = 0;
+    house.root.traverseVisible(function (o) {
+      if (o.isMesh && o.userData.comp) targets.push(o);
+    });
+    const hit = ray.intersectObjects(targets, false)[0];
+    return hit && { obj: hit.object, data: hit.object.userData.comp, point: hit.point };
+  };
   function pick(ev) {
     const r = canvas.getBoundingClientRect();
-    mouse.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
-    mouse.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
-    ray.setFromCamera(mouse, camera);
-    const hits = ray.intersectObjects(scene.children, true);
-    for (let i = 0; i < hits.length; i++) {
-      let o = hits[i].object;
-      while (o) {
-        if (o.userData && o.userData.comp) return { obj: o, data: o.userData.comp, point: hits[i].point };
-        o = o.parent;
-      }
-    }
-    return null;
+    return HV.pickAt((ev.clientX - r.left) / r.width * 2 - 1, 1 - (ev.clientY - r.top) / r.height * 2);
   }
-
-  canvas.addEventListener('pointermove', function (e) {
+  function clearHover() {
+    hovered = pendingMove = null;
+    HV.ui.hideTip();
+    canvas.style.cursor = 'grab';
+  }
+  function updateHover(e) {
+    pendingMove = null;
     const hit = pick(e);
-    if (hit) {
-      canvas.style.cursor = 'pointer';
-      if (hovered !== hit.obj) {
-        hovered = hit.obj;
-        HV.ui.showTip(hit.data.name, e.clientX, e.clientY);
-      } else {
-        HV.ui.moveTip(e.clientX, e.clientY);
-      }
-    } else {
-      canvas.style.cursor = 'grab';
-      if (hovered) { hovered = null; HV.ui.hideTip(); }
-    }
+    if (!hit) return clearHover();
+    canvas.style.cursor = 'pointer';
+    if (hovered === hit.obj) HV.ui.moveTip(e.clientX, e.clientY);
+    else HV.ui.showTip(hit.data.name, e.clientX, e.clientY);
+    hovered = hit.obj;
+  }
+  canvas.addEventListener('pointerleave', clearHover);
+  canvas.addEventListener('pointermove', function (e) {
+    if (!e.buttons) pendingMove = e;
   });
-  canvas.addEventListener('pointerdown', function () { canvas.style.cursor = 'grabbing'; });
+  canvas.addEventListener('pointerdown', function () { clearHover(); canvas.style.cursor = 'grabbing'; });
   canvas.addEventListener('pointerup', function () { canvas.style.cursor = hovered ? 'pointer' : 'grab'; });
   let downXY = null;
   canvas.addEventListener('pointerdown', function (e) { downXY = [e.clientX, e.clientY]; });
@@ -267,11 +270,13 @@
   HV.layers = { roof: true, f2: true, cut: false, labels: true };
   HV.applyLayers = function () {
     const L = HV.layers;
+    clearHover();
     house.groups.gRoof.visible = L.roof && L.f2 && !L.cut;
     house.groups.g2.visible = L.f2;
     house.groups.gF2.visible = L.f2;
     house.groups.gFacade.visible = !L.cut;
     house.groups.gF1.visible = true;
+    HV.ui.clearHiddenSelection();
     labelLayer.style.display = L.labels ? 'block' : 'none';
     // 二层的场景人物随「二层」图层显隐（演练人物另行控制）
     people.forEach(function (p) { if (!p.isDrill && p.root.position.y > 3) p.root.visible = L.f2; });
@@ -312,6 +317,7 @@
     updateLabels();
 
     renderer.render(scene, camera);
+    if (pendingMove) updateHover(pendingMove);
 
     fpsAcc += dt; fpsN++;
     if (fpsAcc > 0.6) {
@@ -353,6 +359,7 @@
     HV.curateHouse();
     HV.lighting.init();
     HV.themes.init();
+    HV.batches = HV.batchHouse(house);
     HV.ui.init();
     HV.applyLayers();
     tick();

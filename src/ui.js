@@ -222,6 +222,12 @@
     }
   };
 
+  UI.clearHiddenSelection = function () {
+    for (let o = selected && selected.obj; o; o = o.parent) {
+      if (!o.visible) return HV.select(null);
+    }
+  };
+
   UI.pulse = function (t) {
     if (!ring || !HV._hi.visible) return;
     const s = 1 + Math.sin(t * 4) * 0.1;

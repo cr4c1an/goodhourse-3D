@@ -24,6 +24,49 @@ async function run() {
       assert.deepEqual(errs, []);
       console.log('通过', entry === local ? 'file' : 'http', state.house.meshes, '住宅网格，', state.site, '场地网格');
     }
+    const draws = await page.evaluate(() => {
+      const { scene, camera, renderer } = HV.app;
+      function render(on) {
+        HV.batches.enable(on);
+        renderer.render(scene, camera);
+        const { calls, triangles } = renderer.info.render;
+        return { calls, triangles };
+      }
+      return [render(false), render(true)];
+    });
+    assert.ok(draws[1].calls < draws[0].calls);
+    assert.equal(draws[0].triangles, draws[1].triangles);
+    console.log('概览绘制次数', draws[0].calls, '→', draws[1].calls);
+    await page.evaluate(() => {
+      const { camera, controls, people } = HV.app;
+      const p = people[0];
+      const box = new THREE.Box3().setFromObject(p.root);
+      if (Math.abs(box.min.y) > 0.01 || Math.abs(box.max.y - p.height) > 0.03) throw Error('人物站姿离地');
+      const top = HV.CAMS.top;
+      camera.position.fromArray(top.p);
+      controls.target.fromArray(top.t);
+      camera.fov = top.fov;
+      camera.updateProjectionMatrix();
+      controls.update();
+      camera.updateMatrixWorld();
+      const roof = HV.pickAt(0, 0);
+      HV.select(roof.obj, roof.data);
+      HV.ui.toggleLayer('cut');
+      if (HV._hi.visible) throw Error('剖切后保留隐藏构件的高亮');
+      for (const [x, y] of [[0, 0], [-0.15, -0.12], [0.14, -0.1]]) {
+        const hit = HV.pickAt(x, y);
+        if (!hit) throw Error('未选中室内构件');
+        for (let o = hit.obj; o; o = o.parent) if (!o.visible) throw Error('选中隐藏构件');
+      }
+      HV.ui.toggleLayer('cut');
+      const { comfort } = HV.themes;
+      const fill = HV.app.scene.getObjectByName('fill_living');
+      comfort.setHour(21);
+      const night = fill.intensity;
+      comfort.setHour(12);
+      if (fill.intensity <= night) throw Error('室内补光未随时间更新');
+    });
+    console.log('通过 · 人物接地、剖切拾取、昼夜补光');
     async function trigger(theme, name) {
       await page.locator('[data-theme="' + theme + '"]').click();
       await page.locator('#dock').getByRole('button', { name, exact: true }).click();

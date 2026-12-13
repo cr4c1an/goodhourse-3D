@@ -30,7 +30,7 @@
     if (!root) return out;
     root.updateMatrixWorld(true);
     root.traverse(function (o) {
-      if (!o.isMesh) return;
+      if (!o.isMesh || o.userData.staticBatch) return;
       let g = o, gn = '';
       while (g && g !== root) { if (STRUCT[g.name]) { gn = g.name; break; } g = g.parent; }
       if (!gn) return;

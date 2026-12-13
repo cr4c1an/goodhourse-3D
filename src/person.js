@@ -4,7 +4,6 @@
 (function () {
   const T = THREE;
   const HV = (window.HV = window.HV || {});
-  const U = HV.util;
 
   const SKIN = [0xe3b598, 0xd9a887, 0xc9926f, 0xefc7ad];
   const HAIR = [0x241b16, 0x1a1512, 0x3a2a1e, 0x4a3626];
@@ -40,7 +39,7 @@
 
     /* ---- 躯干 ---- */
     const torso = new T.Group();
-    torso.position.y = 0.92 * s;
+    torso.position.y = 0.95 * s;
     body.add(torso);
 
     const chest = cap(0.155 * s, 0.22 * s, shirtM, 0.62);
@@ -56,11 +55,11 @@
     belt.position.y = 0.02 * s; torso.add(belt);
     // 颈
     const neck = new T.Mesh(new T.CylinderGeometry(0.043 * s, 0.05 * s, 0.1 * s, 10), skinM);
-    neck.position.y = 0.49 * s; neck.castShadow = true; torso.add(neck);
+    neck.position.y = 0.52 * s; neck.castShadow = true; torso.add(neck);
 
     /* ---- 头 ---- */
     const head = new T.Group();
-    head.position.y = 0.60 * s;
+    head.position.y = 0.65 * s;
     torso.add(head);
     const skull = new T.Mesh(new T.SphereGeometry(0.098 * s, 18, 16), skinM);
     skull.scale.set(0.92, 1.08, 0.98);
@@ -138,21 +137,22 @@
 
     /* ---- 腿 ---- */
     function makeLeg(side) {
+      // 与躯干同属 body，髋高等于腿长之和，鞋底落在根节点的地面上。
       const hip = new T.Group();
-      hip.position.set(side * 0.075 * s, 0, 0);
+      hip.position.set(side * 0.078 * s, 0.86 * s, 0);
       body.add(hip);
-      const thigh = cap(0.072 * s, 0.24 * s, pantsM, 0.95);
-      thigh.position.y = -0.16 * s;
+      const thigh = cap(0.076 * s, 0.30 * s, pantsM, 0.95);
+      thigh.position.y = -0.21 * s;
       hip.add(thigh);
       const knee = new T.Group();
-      knee.position.y = -0.30 * s;
+      knee.position.y = -0.42 * s;
       hip.add(knee);
-      const calf = cap(0.052 * s, 0.26 * s, pantsM, 0.95);
-      calf.position.y = -0.16 * s;
+      const calf = cap(0.054 * s, 0.31 * s, pantsM, 0.95);
+      calf.position.y = -0.20 * s;
       knee.add(calf);
       // 鞋
       const shoe = new T.Group();
-      shoe.position.y = -0.36 * s;
+      shoe.position.y = -0.44 * s;
       knee.add(shoe);
       const sole = new T.Mesh(new T.BoxGeometry(0.098 * s, 0.05 * s, 0.235 * s), shoeM);
       sole.position.set(0, 0.025 * s, 0.035 * s);
@@ -165,6 +165,13 @@
       return { hip: hip, knee: knee, shoe: shoe };
     }
     const legL = makeLeg(1), legR = makeLeg(-1);
+
+    // 用支撑腿的垂直投影控制骨盆高度，鞋底跟随地面。
+    function reach(leg) {
+      const a = leg.hip.rotation.x, b = a + leg.knee.rotation.x;
+      leg.shoe.rotation.x = -b;
+      return 0.42 * Math.cos(a) + 0.44 * Math.cos(b);
+    }
 
     /* ---- 状态 ---- */
     const st = {
@@ -248,7 +255,7 @@
           armR.shoulder.rotation.z = -0.06;
           armL.elbow.rotation.x = -0.25 - Math.max(0, Math.sin(ph)) * 0.25;
           armR.elbow.rotation.x = -0.25 - Math.max(0, -Math.sin(ph)) * 0.25;
-          body.position.y = Math.abs(Math.sin(ph)) * 0.028 * s;
+          body.position.y = (Math.max(reach(legL), reach(legR)) - 0.86) * s;
           torso.rotation.y = Math.sin(ph) * 0.05;
           torso.rotation.z = Math.sin(ph) * 0.02;
         } else {
@@ -256,13 +263,15 @@
           const br = Math.sin(t * 1.6);
           legL.hip.rotation.x *= 0.9; legR.hip.rotation.x *= 0.9;
           legL.knee.rotation.x *= 0.9; legR.knee.rotation.x *= 0.9;
+          legL.shoe.rotation.x *= 0.9; legR.shoe.rotation.x *= 0.9;
           armL.shoulder.rotation.x = 0.03 + br * 0.02;
           armR.shoulder.rotation.x = -0.03 - br * 0.02;
           armL.shoulder.rotation.z = 0.09;
           armR.shoulder.rotation.z = -0.09;
           armL.elbow.rotation.x = -0.18 + br * 0.03;
           armR.elbow.rotation.x = -0.18 - br * 0.03;
-          body.position.y = br * 0.006;
+          body.position.y = 0;
+          torso.position.y = (0.95 + br * 0.004) * s;
           torso.rotation.y = Math.sin(t * 0.5) * 0.03;
         }
       }
