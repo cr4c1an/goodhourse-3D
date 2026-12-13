@@ -168,12 +168,14 @@
 
   function tuneMaterials() {
     var seen = {};
+    const aniso = HV.quality.detail >= 2 ? Math.min(4, HV.app.renderer.capabilities.getMaxAnisotropy()) : 1;
     HV.house.root.traverse(function (o) {
       if (!o.isMesh) return;
       var mats = Array.isArray(o.material) ? o.material : [o.material];
       mats.forEach(function (m) {
         if (!m || seen[m.uuid]) return;
         seen[m.uuid] = 1;
+        if (m.map && aniso > 1) m.map.anisotropy = aniso;
         var n = (m.name || '').toLowerCase();
         if (/glass/.test(n)) {
           m.envMapIntensity = 2.1;
@@ -194,7 +196,7 @@
   HV.curateHouse = function () {
     curateFurniture();
     tuneMaterials();
-    HV.house.root.updateMatrixWorld(true);
+    HV.correctSurfaces(HV.house);
     buildContactShadows();
   };
 })();

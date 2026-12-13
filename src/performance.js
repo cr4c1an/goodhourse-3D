@@ -52,7 +52,7 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.type = q.detail === 0 ? T.PCFShadowMap : T.PCFSoftShadowMap;
-    if (q.detail && !msaa) post = makeFXAA();
+    if (q.detail && !gl.getContextAttributes().antialias) post = makeFXAA();
     perf.aa = post ? 'FXAA' : gl.getContextAttributes().antialias ? 'MSAA' : '关闭';
     resize();
     return renderer;

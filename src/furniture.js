@@ -798,11 +798,10 @@
     const g = new T.Group();
     bx(g, F.frame, w, h, 0.03, 0, 0, 0, { shadow: false });
     const m = new T.Mesh(new T.PlaneGeometry(w - 0.06, h - 0.06), F.art[(kind || 0) % 3]);
-    m.position.z = 0.017;
+    m.position.z = 0.019;
     g.add(m);
-    // 内衬卡纸
-    bx(g, F.paper, w - 0.03, h - 0.03, 0.004, 0, 0, 0.013, { shadow: false });
-    m.position.z = 0.0175;
+    // 画框、卡纸、画芯的正面依次为 15、17、19 mm
+    bx(g, F.paper, w - 0.03, h - 0.03, 0.004, 0, 0, 0.015, { shadow: false });
     return g;
   };
 
