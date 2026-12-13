@@ -5,18 +5,11 @@
   const T = THREE;
   const HV = (window.HV = window.HV || {});
 
-  HV.quality = { lights: 2 };
-  const preview = new URLSearchParams(location.search).get('quality') === 'preview';
-  const pixelRatio = () => preview ? 0.78 : Math.min(window.devicePixelRatio || 1, 2);
   const canvas = document.getElementById('scene');
-  const renderer = new T.WebGLRenderer({ canvas: canvas, antialias: !preview, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(pixelRatio());
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  const renderer = HV.perf.configure(canvas);
   renderer.outputEncoding = T.sRGBEncoding;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFSoftShadowMap;
 
   const scene = new T.Scene();
   scene.fog = new T.FogExp2(0xcfdae4, 0.009);
@@ -73,7 +66,8 @@
         '  col += sunColor * pow(d, 26.0) * 0.55 * sunPower;',
         '  col += sunColor * pow(d, 4.0) * 0.10 * sunPower;',
         '  col = clamp(col, 0.0, 1.0);',
-        '  gl_FragColor = vec4(pow(col, vec3(0.4545)), 1.0);',
+        '  gl_FragColor = vec4(col, 1.0);',
+        '  #include <encodings_fragment>',
         '}'
       ].join('\n')
     })
@@ -99,12 +93,12 @@
   const sun = new T.DirectionalLight(0xfff2dc, 3.0);
   sun.position.set(18, 26, 20);
   sun.castShadow = true;
-  const resolution = preview ? 1024 : 4096;
+  const resolution = HV.quality.shadow;
   sun.shadow.mapSize.set(resolution, resolution);
   Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 110 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.00016;
-  sun.shadow.normalBias = preview ? 0.035 : 0.012;
+  sun.shadow.normalBias = [0.035, 0.021, 0.021, 0.012][HV.quality.detail];
   scene.add(sun);
   scene.add(sun.target);
 
@@ -168,12 +162,17 @@
     const w = window.innerWidth, h = window.innerHeight;
     for (let i = 0; i < labels.length; i++) {
       const L = labels[i];
-      if (!L.on || (L.check && !L.check())) { L.el.style.opacity = 0; continue; }
-      _v.copy(L.pos).project(camera);
-      if (_v.z > 1) { L.el.style.opacity = 0; continue; }
-      const x = (_v.x * 0.5 + 0.5) * w, y = (-_v.y * 0.5 + 0.5) * h;
+      const show = L.on && (!L.check || L.check()) && _v.copy(L.pos).project(camera).z <= 1;
+      if (L.shown !== show) {
+        L.shown = show;
+        L.el.style.opacity = show ? 1 : 0;
+      }
+      if (!show) continue;
+      const x = Math.round((_v.x * .5 + .5) * w * 2) / 2;
+      const y = Math.round((.5 - _v.y * .5) * h * 2) / 2;
+      if (x === L.x && y === L.y) continue;
+      L.x = x; L.y = y;
       L.el.style.transform = 'translate(-50%,-50%) translate(' + x + 'px,' + y + 'px)';
-      L.el.style.opacity = 1;
     }
   }
 
@@ -270,6 +269,7 @@
   /* ---------------- 剖切 / 图层 ---------------- */
   HV.layers = { roof: true, f2: true, cut: false, labels: true };
   HV.applyLayers = function () {
+    HV.perf.invalidate();
     const L = HV.layers;
     clearHover();
     house.groups.gRoof.visible = L.roof && L.f2 && !L.cut;
@@ -315,11 +315,15 @@
 
     if (HV.themes && HV.themes.update) HV.themes.update(dt);
 
+    for (const p of people) HV.updateFeet(p);
     HV.lighting.frame();
     camera.updateMatrixWorld();
     updateLabels();
 
-    renderer.render(scene, camera);
+    HV.perf.frame(camera);
+    HV.batches.update(camera);
+    HV.updateTrees(camera);
+    HV.perf.render(scene, camera);
     if (pendingMove) updateHover(pendingMove);
 
     fpsAcc += dt; fpsN++;
@@ -332,8 +336,7 @@
   window.addEventListener('resize', function () {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(pixelRatio());
+    HV.perf.resize();
   });
 
   /* ---------------- 时钟 ---------------- */
@@ -360,6 +363,10 @@
   HV.ready = Promise.all([house.ready, HV.loadSite()]).then(async function ([, site]) {
     HV.placeTrees(site);
     HV.curateHouse();
+    HV.gradeMaterials(house.root);
+    HV.gradeMaterials(site);
+    site.traverse(o => { o.matrixAutoUpdate = false; });
+    scene.matrixAutoUpdate = false;
     await HV.lighting.bind(house);
     HV.lighting.init();
     HV.themes.init();

@@ -217,7 +217,7 @@ input[type=range]::-webkit-slider-thumb{
   position:absolute;left:50%;bottom:20px;transform:translateX(-50%);z-index:18;
   display:flex;align-items:center;gap:8px;padding:7px;border-radius:15px;
   background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(18px);
-  box-shadow:var(--shadow);max-width:min(760px,calc(100vw - 480px));flex-wrap:wrap;justify-content:center;
+  box-shadow:var(--shadow);width:max-content;max-width:min(850px,calc(100vw - 160px));flex-wrap:wrap;justify-content:center;
 }
 .dock-group{display:flex;align-items:center;gap:4px;padding:0 4px}
 .dock-group+.dock-group{border-left:1px solid var(--line);margin-left:2px;padding-left:10px}
@@ -305,3 +305,15 @@ input[type=range]::-webkit-slider-thumb{
 .rail-btn.active{color:#20180a}
 @media(max-height:690px){.rail{top:76px;gap:3px}.rail-btn{height:45px}}
 @media(max-width:1500px){.hint{display:none}}
+
+/* 性能面板与低开销界面 */
+#quality,#fps{cursor:pointer;color:var(--txt);font-size:11px}
+#quality{color-scheme:dark;padding:0 6px}
+#quality option{background:#171b21}
+#perf{position:fixed;left:108px;top:86px;padding:14px 18px;border-radius:12px;border:1px solid var(--line);
+  color:#ebdfc9;background:#10151bef;white-space:pre;line-height:1.9;pointer-events:none;font-size:12px;font-variant-numeric:tabular-nums}
+body[data-quality="0"]{--panel:rgba(17,21,27,.94);--panel-2:rgba(24,29,37,.93)}
+body[data-quality="0"] :is(#app .brand,#app .chip,.rail,.panel,.dock,.lbl,#gallery,.g-nav){backdrop-filter:none}
+body[data-quality="1"] :is(#app .brand,#app .chip,.rail,.panel,.dock,.lbl,#gallery,.g-nav){backdrop-filter:blur(5px)}
+@media(max-width:1100px){.topbar .live,#clock{display:none}}
+@media(max-width:820px){#app .brand-txt p,.brand-mark{display:none}}

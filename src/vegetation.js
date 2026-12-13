@@ -131,21 +131,19 @@
 
   /* ---------------- 单棵树 ---------------- */
   var LEAF_TEX = null, BARK_TEX = null, SHADOW_TEX = null;
-  var barkMat = null, leafMat = null, depthMat = null;
+  var barkMat, leafMat, farMat, proxyMat;
 
   function initMaterials() {
     if (leafMat) return;
     LEAF_TEX = leafTexture(7);
     BARK_TEX = barkTexture();
     SHADOW_TEX = shadowTexture();
-    leafMat = new T.MeshStandardMaterial({
-      map: LEAF_TEX, color: 0xffffff, roughness: 0.9, metalness: 0,
-      alphaTest: 0.42, transparent: false, side: T.DoubleSide
+    leafMat = new T.MeshLambertMaterial({
+      map: LEAF_TEX, color: 0xffffff, emissive: 0x172616,
+      alphaTest: 0.29, transparent: false, side: T.DoubleSide
     });
-    leafMat.envMapIntensity = 0.3;
-    depthMat = new T.MeshDepthMaterial({
-      depthPacking: T.RGBADepthPacking, map: LEAF_TEX, alphaTest: 0.42
-    });
+    farMat = crownMaterial();
+    proxyMat = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     barkMat = new T.MeshStandardMaterial({
       map: BARK_TEX, color: 0xa99782, roughness: 0.94, metalness: 0
     });
@@ -153,6 +151,89 @@
   }
 
   var UP = new T.Vector3(0, 1, 0);
+
+  // 远处每团树冠只用一张朝向观察者的面片，面片位置仍跟随真实枝梢。
+  function crownMaterial() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 192;
+    const ctx = canvas.getContext('2d'), r = rng(27);
+    for (let i = 0; i < 760; i++) {
+      const t = 2 * Math.PI * r(), rad = (69 + 16 * r() + 6 * Math.sin(5 * t)) * Math.sqrt(r());
+      const x = 96 + Math.cos(t) * rad, y = 96 + Math.sin(t) * rad * .91;
+      const v = .36 + r() * .5 - y / 350;
+      ctx.fillStyle = 'hsl(' + (86 + r() * 26) + ',32%,' + (18 + 26 * v) + '%)';
+      ctx.beginPath();
+      ctx.ellipse(x, y, 3 + r() * 6, 2 + r() * 3, r() * Math.PI, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    const map = new T.CanvasTexture(canvas);
+    map.encoding = T.sRGBEncoding;
+    const mat = new T.MeshBasicMaterial({ map, alphaTest: .38 });
+    mat.onBeforeCompile = function (shader) {
+      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', [
+        'vec4 mvPosition = modelViewMatrix * instanceMatrix[3];',
+        'mvPosition.xy += position.xy * length(instanceMatrix[0].xyz);',
+        'gl_Position = projectionMatrix * mvPosition;'
+      ].join('\n'));
+    };
+    return mat;
+  }
+
+  function buildLevels(group, tips, near, scale) {
+    // 均匀抽取每根枝条的叶片并放大，避免只剩靠近第一根枝条的叶片。
+    const mid = new T.InstancedMesh(near.geometry, leafMat, Math.ceil(near.count / 5));
+    const m = new T.Matrix4(), tint = new T.Color();
+    for (let i = 0; i < mid.count; i++) {
+      near.getMatrixAt(i * 5, m);
+      mid.setMatrixAt(i, m.scale(new T.Vector3(2.03, 2.03, 2.03)));
+      near.getColorAt(i * 5, tint);
+      mid.setColorAt(i, tint);
+    }
+    mid.name = 'VEG_MID';
+    const far = new T.InstancedMesh(new T.PlaneGeometry(1, 1), farMat, tips.length);
+    far.name = 'VEG_FAR';
+    const proxy = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), proxyMat, tips.length);
+    proxy.name = 'VEG_SHADOW';
+    proxy.castShadow = true;
+    const bounds = new T.Box3();
+    tips.forEach((tip, i) => {
+      const p = tip.p, r = tip.r;
+      far.setMatrixAt(i, m.makeScale(r * 2.55, r * 2.55, r * 2.55).setPosition(p));
+      proxy.setMatrixAt(i, m.makeScale(r * .92, r * .72, r * .92).setPosition(p));
+      bounds.union(new T.Box3().setFromCenterAndSize(p, new T.Vector3().setScalar(2.8 * r + .6 * scale)));
+    });
+    for (const o of [mid, far, proxy]) {
+      o.frustumCulled = false;
+      group.add(o);
+    }
+    group.lod = { levels: [near, mid, far], proxy, sphere: bounds.getBoundingSphere(new T.Sphere()), index: -2 };
+  }
+
+  const clip = new T.Frustum(), vp = new T.Matrix4(), sphere = new T.Sphere();
+  const counts = HV.treeCounts = [0, 0, 0];
+  HV.updateTrees = function (camera) {
+    const q = HV.quality.detail;
+    const near = [7, 11, 16, 21][q], far = [21, 29, 38, 52][q];
+    clip.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    counts.fill(0);
+    farMat.color.setScalar(.24 + .66 * HV.themes.comfort.dayFactor);
+    for (const tree of HV.trees) {
+      const lod = tree.lod;
+      // 投影不受观察者视锥影响，屏外树木也可在庭院中投影。
+      lod.proxy.visible = HV.app.renderer.shadowMap.needsUpdate;
+      sphere.copy(lod.sphere).applyMatrix4(tree.matrixWorld);
+      let level = -1;
+      if (clip.intersectsSphere(sphere)) {
+        const d = sphere.center.distanceTo(camera.position) * Math.tan(camera.fov * Math.PI / 360) / .344;
+        level = d < near + (lod.index === 0 ? 1 : 0) ? 0 :
+          d < far + (lod.index === 1 ? 1 : 0) ? 1 : 2;
+        counts[level]++;
+      }
+      if (level === lod.index) continue;
+      lod.levels.forEach((o, i) => { o.visible = i === level; });
+      lod.index = level;
+    }
+  };
 
   function buildTree(opts) {
     initMaterials();
@@ -236,24 +317,20 @@
     group.add(trunk);
 
     // 叶片卡片
-    var cards = [];
     var dummy = new T.Object3D();
     var col = new T.Color();
     var total = 0;
     tips.forEach(function (tp) {
       var n = Math.round((opts.density || 120) * (tp.r / s) * (0.8 + r() * 0.4));
+      tp.count = n;
       total += n;
     });
     var inst = new T.InstancedMesh(new T.PlaneGeometry(0.58, 0.58, 1, 1), leafMat, total);
     inst.name = 'VEG_LEAVES';
-    inst.castShadow = true;
-    inst.receiveShadow = true;
     inst.frustumCulled = false;
-    inst.customDepthMaterial = depthMat;
-
     var idx = 0;
     tips.forEach(function (tp) {
-      var n = Math.round((opts.density || 120) * (tp.r / s) * (0.8 + r() * 0.4));
+      var n = tp.count;
       if (!isFinite(tp.p.x) || !isFinite(tp.p.y) || !isFinite(tp.p.z) || !isFinite(tp.r)) {
         console.warn('[vegetation] bad tip', tp.p, tp.r);
         return;
@@ -279,10 +356,8 @@
     inst.instanceMatrix.needsUpdate = true;
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     group.add(inst);
+    buildLevels(group, tips, inst, s);
 
-    // 树根灌木（同一 InstancedMesh 之外补两个小草团，增加层次）
-    group.userData.crownR = (opts.crown || 2.2) * s;
-    group.userData.height = trunkH + 2.6 * s;
     return group;
   }
 
@@ -300,8 +375,6 @@
       o.visible = false;
     });
 
-    if (!anchors.length) return;
-
     initMaterials();
     var trees = [];
     var shadowItems = [];
@@ -312,12 +385,13 @@
         seed: 1000 + i * 97,
         scale: front ? 1.0 : (0.9 + (i % 3) * 0.08),
         trunk: front ? 2.7 : 3.0,
-        crown: front ? 2.1 : 2.4,
         density: 64
       });
       g.position.set(p.x, p.y, p.z);
       g.rotation.y = i * 1.7 + 0.4;
       scene.add(g);
+      g.updateMatrixWorld(true);
+      g.traverse(o => { o.matrixAutoUpdate = false; });
       trees.push(g);
       shadowItems.push({ x: p.x, y: p.y + 0.012, z: p.z, w: 5.2 * (front ? 1 : 1.1), d: 5.2 * (front ? 1 : 1.1) });
     });

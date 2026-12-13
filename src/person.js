@@ -277,7 +277,8 @@
       }
     };
 
-    root.traverse(function (o) { if (o.isMesh) { o.castShadow = true; } });
+    // 人物使用随位置更新的接触阴影，不写入静态日照缓存。
+    root.traverse(function (o) { if (o.isMesh) o.castShadow = false; });
     return api;
   }
 

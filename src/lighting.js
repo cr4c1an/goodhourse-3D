@@ -52,6 +52,9 @@
       o.geometry.setAttribute('roomLamp', rooms);
       if (!materials.has(o.material)) {
         const m = o.material.clone();
+        // 外墙的浅色底图叠加天空漫反射后容易过曝，保留石材分缝与抹灰纹理。
+        if (/^stone_WEB/.test(m.name)) m.color.multiplyScalar(.58);
+        if (/^stucco/.test(m.name)) m.color.multiplyScalar(.7);
         m.lightMap = atlas;
         m.onBeforeCompile = shade;
         m.customProgramCacheKey = () => 'HV_Cycles';
@@ -74,8 +77,19 @@
     // 原始灯具保留位置和亮度作为控制量，渲染器只处理灯池。
     HV.house.lamps.forEach(l => {
       l.light.visible = false;
+      l.accents = [];
       l.world = l.light.getWorldPosition(new T.Vector3());
       l.world.y -= .19;
+    });
+    // GLB 里台灯和落地灯的发光材质原先常亮，交给最近的室内灯具控制。
+    const center = new T.Vector3();
+    HV.house.root.traverse(o => {
+      if (!o.isMesh || !/^lamp_(bulb|shade)_/.test(o.material.name)) return;
+      new T.Box3().setFromObject(o).getCenter(center);
+      const lamp = HV.house.lamps.reduce((a, b) =>
+        a.world.distanceToSquared(center) < b.world.distanceToSquared(center) ? a : b);
+      o.material = o.material.clone();
+      lamp.accents.push(o.material);
     });
     app.fire.light.visible = false;
     const seen = new Set();
@@ -124,6 +138,7 @@
     HV.house.lamps.forEach((l, i) => {
       const k = l.light.intensity / l.base;
       levels.value[i] = !HV.layers.f2 && l.world.y > 4 ? 0 : k;
+      for (const m of l.accents) m.emissiveIntensity = levels.value[i];
       if (!nearby || k < .01 || (!HV.layers.f2 && l.world.y > 4)) return;
       const d2 = pos.distanceToSquared(l.world);
       if (d2 > 54) return;

@@ -230,6 +230,7 @@
     app.renderer.setClearColor(sk.fog, 1);
 
     HV.lighting.update(day);
+    HV.perf.invalidate();
 
     // 室内灯随日照强度自动开关
     const need = 1 - day;
@@ -258,6 +259,7 @@
       const mesh = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({
         color: 0xd9cdb6, roughness: 0.95, transparent: true, opacity: 0.92, side: T.DoubleSide
       }));
+      mesh.castShadow = true;
       mesh.position.y = -h / 2;
       g.add(mesh);
       const bar = new T.Mesh(new T.BoxGeometry(w, 0.05, 0.05), M.metal);
@@ -414,6 +416,7 @@
 
   function applyGreen() {
     const app = A();
+    HV.perf.invalidate();
     HV.house.devices.pv.visible = G.pvOn && TH.active === 'green';
     app.rain.set(G.rainOn);
     if (G.pvOn && TH.active === 'green') app.flows.set(G.flows);
@@ -1012,6 +1015,8 @@
     for (let i = 0; i < hs.windows.length; i++) {
       const w = hs.windows[i];
       if (w.target === undefined) continue;
+      const value = w.kind === 'slide' ? w.panel.position.x : w.hinge.rotation.y;
+      if (Math.abs(w.target - value) > .001) HV.perf.invalidate();
       if (w.kind === 'slide') {
         w.panel.position.x += (w.target - w.panel.position.x) * Math.min(1, dt * 4.5);
       } else {
@@ -1021,10 +1026,12 @@
     for (let i = 0; i < hs.doors.length; i++) {
       const d = hs.doors[i];
       if (d.target === undefined) continue;
+      if (Math.abs(d.target - d.hinge.rotation.y) > .001) HV.perf.invalidate();
       d.hinge.rotation.y += (d.target - d.hinge.rotation.y) * Math.min(1, dt * 4);
     }
     C.blinds.forEach(function (b) {
       const tg = C.shade ? 1 : 0;
+      if (Math.abs(tg - b.k) > .001) HV.perf.invalidate();
       b.k += (tg - b.k) * Math.min(1, dt * 2.6);
       if (b.k > 0.005) { b.g.visible = true; b.g.scale.y = Math.max(0.001, b.k); }
       else b.g.visible = false;

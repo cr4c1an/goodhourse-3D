@@ -162,7 +162,15 @@ window.addEventListener('error', function (e) {
     </button>
     <div class="chip live"><i class="pulse"></i> 数字孪生 · 模拟中</div>
     <div class="chip" id="clock">--:--</div>
-    <div class="chip mono" id="fps">-- FPS</div>
+    <select class="chip" id="quality" aria-label="画质（切换后重载）" title="切换画质后会重新加载场景">
+      <option value="auto">自动画质</option>
+      <option value="low">流畅</option>
+      <option value="balanced">均衡</option>
+      <option value="high">高画质</option>
+      <option value="ultra">极致</option>
+    </select>
+    <button class="chip mono" id="fps" title="展开独立帧时间统计（P）">-- FPS</button>
+    <output id="perf" hidden>正在采样帧间隔…</output>
   </div>
 
   <!-- 左侧主导航 -->
@@ -293,6 +301,7 @@ window.addEventListener('error', function (e) {
 <script src="src/rooms.js"></script>
 <script src="src/room-data.js"></script>
 <script src="src/room-map.js"></script>
+<script src="src/performance.js"></script>
 <script src="src/main.js"></script>
 <script>
 /* ============================================================

@@ -110,6 +110,62 @@
     HV.contactShadow = inst;
   }
 
+  // 普通画质下用单层反光玻璃，省去物理透射所需的一次全场景绘制。
+  // 只替换静态表面材质，灯罩、交互状态灯和动态材质保留。
+  HV.gradeMaterials = function (root) {
+    const detail = HV.quality.detail;
+    const copies = new Map();
+    root.traverse(function (o) {
+      if (!o.isMesh || !o.material.isMeshStandardMaterial) return;
+      const m = o.material;
+      if (copies.has(m)) { o.material = copies.get(m); return; }
+      const glass = /glass/i.test(m.name);
+      const simple = /^(book_|leaf_|stem_|soil_|paper_|plant[A-C]|shrub_|CTX_|WEB_GRASS)/i.test(m.name);
+      const props = /^(fab_|wood_(oak|walnut|smoked)|ceramic|leather|frame_|art_)/i.test(m.name);
+      if (detail < 3 && (glass || m.transmission > 0)) {
+        m.transmission = 0;
+        m.transparent = true;
+        m.opacity = /frost/i.test(m.name) ? .54 : /tint/i.test(m.name) ? .32 : .17;
+        m.depthWrite = false;
+        m.forceSinglePass = true;
+      }
+      if ((detail < 2 && simple) || (detail === 0 && props)) {
+        const cheap = new T.MeshLambertMaterial({
+          name: m.name, map: m.map, color: m.color, alphaTest: m.alphaTest,
+          emissive: m.color.clone().multiplyScalar(.055), side: m.side, vertexColors: m.vertexColors
+        });
+        copies.set(m, cheap);
+        o.material = cheap;
+      } else if (m.isMeshPhysicalMaterial && detail < 2) {
+        m.clearcoat = 0;
+        m.sheen = 0;
+      }
+    });
+  };
+
+  let feetMaterial;
+  HV.updateFeet = function (p) {
+    if (!p.contact) {
+      if (!feetMaterial) feetMaterial = new T.MeshBasicMaterial({
+        map: shadowTexture(), color: 0x000000, opacity: .5, transparent: true,
+        depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1
+      });
+      p.contact = new T.Mesh(new T.PlaneGeometry(.86, .63), feetMaterial);
+      p.contact.rotation.x = -Math.PI / 2;
+      p.contact.name = 'FootContact';
+      HV.app.scene.add(p.contact);
+    }
+    const shadow = p.contact;
+    shadow.visible = p.root.visible;
+    if (!shadow.visible) return;
+    shadow.position.copy(p.root.position);
+    shadow.position.y += .012;
+    const fall = Math.abs(Math.sin(p.root.rotation.x));
+    shadow.rotation.z = p.root.rotation.y;
+    shadow.scale.y = 1 + 1.7 * fall;
+    if (fall > .1) shadow.position.y = .014;
+  };
+
   function tuneMaterials() {
     var seen = {};
     HV.house.root.traverse(function (o) {

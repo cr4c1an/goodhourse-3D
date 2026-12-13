@@ -61,12 +61,13 @@
       ...house.windows.map(w => w.hinge || w.panel), ...house.doors.map(d => d.hinge),
       ...house.lamps.map(l => l.group), ...house.comps.map(c => c.obj), house.devices.pv
     ]);
-    const batches = [], originals = [];
+    const batches = [], originals = [], small = [];
     house.root.updateMatrixWorld(true);
     for (const parent of fixedGroups) {
       const materials = new Map();
       function collect(o) {
         if (!o.visible || dynamic.has(o) || fixedGroups.has(o)) return;
+        if (o.isMesh && /^lamp_(bulb|shade)_/.test(o.material.name)) o.castShadow = false;
         if (o.isMesh && o.castShadow && o.receiveShadow && !o.material.transparent &&
             o.geometry.index && o.geometry.attributes.normal && !o.isSkinnedMesh &&
             !Array.isArray(o.material) && !o.material.vertexColors) {
@@ -78,16 +79,48 @@
       parent.children.forEach(collect);
       for (const parts of materials.values()) {
         if (parts.length < 3) continue;
-        batches.push(merge(parent, parts));
+        const batch = merge(parent, parts);
+        if ((parent === house.groups.gF1 || parent === house.groups.gF2) &&
+            /^(book_|leaf_|stem_|soil_|paper_|frame_|art_|metal_brass|lamp_bulb)/i.test(batch.material.name)) {
+          small.push({ batch, parts });
+          batch.castShadow = false;
+          parts.forEach(o => { o.castShadow = false; });
+        }
+        batches.push(batch);
         originals.push(...parts);
       }
     }
+    // 三千多个节点中，只有铰链、设备、灯具等子树需要每帧更新局部矩阵。
+    function freeze(o) {
+      if (dynamic.has(o)) return;
+      o.updateMatrix();
+      o.matrixAutoUpdate = false;
+      o.children.forEach(freeze);
+    }
+    freeze(house.root);
+    let enabled, far = false;
+    function fineDetail() {
+      for (const { batch, parts } of small) {
+        batch.visible = enabled && !far;
+        parts.forEach(o => o.layers.set(enabled || far ? 1 : 0));
+      }
+    }
+    function update(camera) {
+      const limit = [15, 20, 27, 65][HV.quality.detail];
+      const outside = !HV.layers.cut && HV.layers.roof && HV.layers.f2 &&
+        camera.position.lengthSq() > (limit + (far ? -1 : 1)) ** 2;
+      if (far === outside) return;
+      far = outside;
+      fineDetail();
+    }
     // 相机只渲染第 0 层，射线同时看第 1 层，保留原始构件语义。
     function enable(on) {
+      enabled = on;
       originals.forEach(o => o.layers.set(on ? 1 : 0));
       batches.forEach(o => { o.visible = on; });
+      fineDetail();
     }
     enable(true);
-    return { originals: originals.length, batches: batches.length, enable: enable };
+    return { originals: originals.length, batches: batches.length, enable, update, get far() { return far; } };
   };
 })();
