@@ -1,0 +1,16 @@
+newmtl Bronze
+Kd 0.20 0.23 0.27
+Ks 0.56 0.48 0.41
+Ns 65
+
+newmtl Walnut
+Kd 0.55 0.31 0.18
+Ks 0.23 0.19 0.17
+Ns 18
+
+newmtl Paper
+Kd 1.00 0.87 0.63
+Ke 0.42 0.24 0.08
+Ks 0.12 0.11 0.10
+Ns 7
+map_Kd lattice.bmp
