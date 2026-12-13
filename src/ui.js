@@ -624,7 +624,11 @@
     }
     dock.innerHTML = h;
     const sel = document.getElementById('dockRoom');
-    if (sel) sel.onchange = function () { if (sel.value) HV.goCam(sel.value); };
+    if (sel) sel.onchange = function () {
+      if (sel.value) HV.goCam(sel.value);
+      sel.selectedIndex = 0;
+      sel.blur();
+    };
     const dt = document.getElementById('dockTime');
     if (dt) {
       dt.oninput = function () {
@@ -671,6 +675,7 @@
     const beforeMap = name === 'map' ? { ...HV.layers } : null;
     const restore = current === 'map' ? HV.roomMap.leave() : null;
     current = name;
+    document.getElementById('btnWalk').disabled = name === 'map';
     document.querySelectorAll('.rail-btn[data-theme]').forEach(function (b) {
       b.classList.toggle('active', b.dataset.theme === name);
     });
@@ -710,9 +715,10 @@
     const tour = document.getElementById('btnTour');
     if (tour) {
       tour.addEventListener('click', function () {
+        HV.walk.exit();
         HV.app.controls.autoRotate = !HV.app.controls.autoRotate;
         tour.classList.toggle('active', HV.app.controls.autoRotate);
-        UI.toast(HV.app.controls.autoRotate ? '自动漫游已开启' : '自动漫游已关闭');
+        UI.toast(HV.app.controls.autoRotate ? '自动环绕已开启' : '自动环绕已关闭');
       });
     }
     UI.buildDock();

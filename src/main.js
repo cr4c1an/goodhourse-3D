@@ -25,6 +25,13 @@
   controls.maxDistance = 60;
   controls.maxPolarAngle = Math.PI * 0.495;
   controls.autoRotateSpeed = 0.5;
+  // 远景提高深度精度，回到室内仍可贴近构件观察。
+  controls.addEventListener('change', function () {
+    const near = T.MathUtils.clamp((camera.position.length() - 14) * .022, .1, .8);
+    if (camera.near === near) return;
+    camera.near = near;
+    camera.updateProjectionMatrix();
+  });
   controls.update();
 
   /* ---------------- 环境反射 ---------------- */
@@ -232,6 +239,7 @@
   /* ---------------- 相机动画 ---------------- */
   let camTween = null;
   HV.flyTo = function (pos, target, dur, fov) {
+    HV.walk.exit();
     camTween = {
       t: 0, dur: dur || 1.15,
       p0: camera.position.clone(), p1: new T.Vector3().fromArray(pos),
@@ -302,6 +310,7 @@
       if (k >= 1) camTween = null;
     }
 
+    HV.walk.update(dt);
     controls.update();
 
     // 人物
@@ -371,6 +380,7 @@
     HV.lighting.init();
     HV.themes.init();
     HV.batches = HV.batchHouse(house);
+    HV.walk = HV.createWalk(function () { camTween = null; clearHover(); });
     HV.ui.init();
     HV.applyLayers();
     tick();

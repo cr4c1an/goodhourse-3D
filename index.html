@@ -200,9 +200,13 @@ window.addEventListener('error', function (e) {
       <span>分布</span>
     </button>
     <div class="rail-sep"></div>
-    <button class="rail-btn tool" id="btnTour">
+    <button class="rail-btn tool" id="btnWalk" title="WASD 移动，左键拖动转头，Q 降 E 升，Shift 加速，Esc 退出" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="2"/><path d="m6 13 2-4 4-1 4 5 3 1m-7-6-2 7 4 2 1 5m-5-7-2 4-4 2"/></svg>
+      <span>行走</span>
+    </button>
+    <button class="rail-btn tool" id="btnTour" title="自动环绕观察">
       <svg viewBox="0 0 24 24"><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2"/><circle cx="12" cy="12" r="2.6"/></svg>
-      <span>漫游</span>
+      <span>环绕</span>
     </button>
     <div class="rail-sep"></div>
     <button class="rail-btn tool" id="btnGallery" title="建筑摄影实景图集">
@@ -221,10 +225,10 @@ window.addEventListener('error', function (e) {
 
   <!-- 左下提示 -->
   <div class="hint">
-    <span><b>左键拖拽</b> 旋转</span>
-    <span><b>滚轮</b> 缩放</span>
-    <span><b>右键</b> 平移</span>
-    <span><b>点击构件</b> 查看详情</span>
+    <span class="orbit-help"><b>WASD</b> 行走</span>
+    <span class="walk-help"><b>WASD</b> 移动　<b>左拖</b> 转头　<b>Esc</b> 退出</span>
+    <span class="orbit-help wide">左拖旋转　右拖平移　滚轮缩放</span>
+    <span class="walk-help wide">Q 降 E 升　Shift 加速</span>
   </div>
 
   <!-- 场景提示 toast -->
@@ -303,6 +307,7 @@ window.addEventListener('error', function (e) {
 <script src="src/room-data.js"></script>
 <script src="src/room-map.js"></script>
 <script src="src/performance.js"></script>
+<script src="src/walk.js"></script>
 <script src="src/main.js"></script>
 <script>
 /* ============================================================

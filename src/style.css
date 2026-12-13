@@ -276,7 +276,6 @@ input[type=range]::-webkit-slider-thumb{
 @media (max-width:1180px){
   .panel{width:320px}
   .dock{max-width:calc(100vw - 60px)}
-  .hint{display:none}
 }
 
 .errbox{
@@ -303,8 +302,11 @@ input[type=range]::-webkit-slider-thumb{
 .brand-txt p,.rail-btn,.hint b,.sec-h h3,.kpi span,.dock-label{color:#b7c1cc}
 .hint{background:var(--panel);border-radius:8px;padding:6px 9px;color:#bcc4cb}
 .rail-btn.active{color:#20180a}
-@media(max-height:690px){.rail{top:76px;gap:3px}.rail-btn{height:45px}}
-@media(max-width:1500px){.hint{display:none}}
+.rail-btn:disabled{opacity:.45;cursor:default}
+body:not(.walking) .walk-help,.walking .orbit-help,.rail:has(#btnWalk:disabled) ~ .hint{display:none}
+@media(max-height:750px){.rail{top:76px;gap:3px}.rail-btn{height:45px}}
+@media(max-width:1640px){.hint .wide{display:none}}
+@media(max-width:1220px),(max-height:610px){.hint{display:none}}
 
 /* 性能面板与低开销界面 */
 #quality,#fps{cursor:pointer;color:var(--txt);font-size:11px}
