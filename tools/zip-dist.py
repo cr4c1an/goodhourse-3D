@@ -1,9 +1,9 @@
-# tools/zip-dist.py — 把 dist/ 打成 house-viewer-v29.2.zip
+# tools/zip-dist.py — 把 dist/ 打成 house-viewer-v29.2.1.zip
 import os, zipfile, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, 'dist')
-ZIP = os.path.join(ROOT, 'house-viewer-v29.2.zip')
+ZIP = os.path.join(ROOT, 'house-viewer-v29.2.1.zip')
 
 if not os.path.isdir(DIST):
     sys.exit('dist/ 不存在，先跑 node tools/build-dist.js')
