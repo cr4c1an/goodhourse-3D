@@ -14,6 +14,9 @@ interface HousingRuntime {
   sim: Simulation & { loadScenario(id: string, continuous?: boolean): void; resetScenario(): void };
   spatial: SpatialWorld;
   inspector: ReturnType<typeof import('./inspector').inspector>;
+  benchmark: ReturnType<typeof import('./benchmark').benchmark>;
+  interior: import('three').Group;
+  contactShadows: import('three').InstancedMesh[];
   guide: ReturnType<typeof import('./tour').tour>;
   pump: ReturnType<typeof import('./service').pump>;
   pv: ReturnType<typeof import('./photovoltaic').photovoltaic>;

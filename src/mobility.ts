@@ -95,5 +95,5 @@ export function mobility() {
     return (running ? '行进 ' : '已到达 ') + metres.toFixed(1) + ' / ' + total.toFixed(1) +
       ' m · 终点净空直径约 ' + (radius * 2).toFixed(2) + ' m';
   }
-  return { plan, frame, clear, replan, obstacle, status, get running() { return running; }, get length() { return total; } };
+  return { plan, frame, clear, replan, obstacle, status, get running() { return running; }, get length() { return total; }, get clearance() { return radius * 2; } };
 }

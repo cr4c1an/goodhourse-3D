@@ -1,4 +1,5 @@
 import { atmosphere } from './sky';
+import { benchmark } from './benchmark';
 import { smartHome } from './smart-home';
 import { inspector } from './inspector';
 import { tour } from './tour';
@@ -285,6 +286,7 @@ export function start() {
     controls.update();
 
     HV.advance(dt);
+    HV.guide.frame();
     for (const p of people) HV.updateFeet(p);
     HV.lighting.frame();
     camera.updateMatrixWorld();
@@ -351,6 +353,7 @@ export function start() {
     HV.ui.init();
     HV.inspector = inspector(building);
     HV.guide = tour();
+    HV.benchmark = benchmark();
     HV.applyLayers();
     tick();
     // 地下剖面平时完全不可见，装载时先编译透明水体等材质。

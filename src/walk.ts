@@ -82,7 +82,7 @@
     document.addEventListener('keydown', e => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing ||
           (e.target as HTMLElement).matches('input, select, textarea') || (e.target as HTMLElement).isContentEditable ||
-          HV.themes.active === 'map' || gallery.classList.contains('open')) return;
+          HV.themes.active === 'map' || gallery.classList.contains('open') || document.querySelector('dialog:modal')) return;
       if (e.key === 'Escape') return set(false);
       if (e.code === 'KeyR') return door();
       if (e.code === 'KeyF') return active ? mode(!grounded) : set(true, false);

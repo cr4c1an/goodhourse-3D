@@ -325,7 +325,7 @@ body[data-quality="1"] :is(#app .brand,#app .chip,.rail,.panel,.dock,.lbl,#galle
 #guideButton,#toolsButton,#showUI{cursor:pointer;color:#f1eadf;font-family:inherit;font-size:12px;font-weight:500}
 #guideButton,#toolsButton.on{background:#e2bb7c;color:#23190e;border-color:#f1d3a4}
 #guideMenu,#guidePlayer,.walk-bar{position:absolute;z-index:28;background:rgba(15,21,28,.95);border:1px solid var(--line-2);border-radius:16px;box-shadow:var(--shadow);padding:16px}
-#guideMenu{top:62px;left:50%;transform:translateX(-50%);width:386px;z-index:37}
+#guideMenu{top:62px;max-height:calc(100vh - 74px);overflow:auto;left:50%;transform:translateX(-50%);width:386px;z-index:37}
 #chapterList{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
 #chapterList button{font:inherit;color:var(--txt);border-radius:10px;padding:11px 13px;text-align:left;background:#ffffff08;border:1px solid var(--line);cursor:pointer}
 #chapterList button:hover{background:#d2ab6c20;border-color:var(--gold)}
@@ -365,3 +365,70 @@ body:has(#guidePlayer:not([hidden])) .walk-bar{top:240px}
 @media(max-width:1030px){#app .brand-txt p,.brand-mark{display:none}.brand-txt h1{font-size:15px}.topbar{gap:4px;right:12px}.chip{padding:0 6px}}
 @media(max-width:880px){.brand{display:none}.panel{width:290px}.rail{left:10px}.rail-btn{width:46px}.dock{max-width:calc(100vw - 12px)}#guidePlayer,.walk-bar{left:78px}}
 @media(max-height:670px){.rail{max-height:calc(100vh - 173px);overflow:auto}.rail-btn{flex-shrink:0}}
+
+.compare-use{margin:13px 0 4px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px;background:#0e1d2390;font-size:12px}
+.compare-use summary{cursor:pointer;font-weight:500}
+.compare-use summary span{float:right;color:var(--teal)}
+.compare-use p{font-size:11px;color:#b6c1ca;margin:8px 0 0}
+.compare-row{display:grid;grid-template-columns:1.4fr 1fr 1fr;margin-top:8px;color:#c4ced4;font-variant-numeric:tabular-nums}
+.compare-row :not(:first-child){text-align:right}
+.compare-row b:last-child{color:var(--teal)}
+.chapter-title,.chapter-actions{display:flex;align-items:center;gap:6px}
+#chapterMenu{padding:0;text-align:left;color:inherit;font:inherit;background:transparent;border:0;cursor:pointer}
+#chapterNo{color:var(--gold-2);letter-spacing:.12em;font-size:11px;display:block}
+#chapterName{display:block;font-size:17px;font-weight:600;color:#f7f4ec}
+#endGuide{margin-left:auto}
+#chapterClock{font-variant-numeric:tabular-nums;padding:0 10px;color:#e0e8ed}
+#guideMetrics{display:none}
+.chapter-actions{flex-wrap:wrap}
+.chapter-actions .btn.sm{font-size:12px;min-height:29px}
+#chapterProgress{transition:width .12s linear}
+body.presenting :is(.rail,.brand,.topbar,.dock,.hint,#panel,#toast,#tooltip),
+body.presenting:not([data-chapter=daylight]) #lab{display:none}
+.presenting #guidePlayer{
+  inset:0;width:auto;border:0;box-shadow:none;border-radius:0;pointer-events:none;
+  background:linear-gradient(180deg,#08101775,transparent 16%,transparent 75%,#081116af);
+}
+.presenting .chapter-title,.presenting .chapter-foot,.presenting #guideMetrics{
+  position:absolute;pointer-events:auto;background:#0c151dec;border:1px solid #f7edd735;box-shadow:0 5px 26px #0003;border-radius:14px;
+}
+.presenting .chapter-title{top:22px;left:24px;padding:12px 16px;gap:18px}
+.presenting #chapterName{font-size:19px}
+.presenting #chapterClock{border-left:1px solid #ffffff35;padding:2px 0 2px 18px;font-size:19px;letter-spacing:.03em}
+.presenting .chapter-foot{
+  left:50%;bottom:24px;transform:translateX(-50%);overflow:hidden;max-width:94%;width:max-content;
+  display:flex;align-items:center;gap:28px;padding:15px 20px 17px;
+}
+.presenting #chapterText{font-size:15px;color:#f5f3ee;min-height:0;margin:0;letter-spacing:.02em}
+.presenting .chapter-actions{flex-wrap:nowrap}
+.presenting .chapter-actions .btn.sm{height:32px;padding:0 12px;white-space:nowrap}
+.presenting #chapterProgress{height:3px;background:var(--gold-2)}
+.presenting #guideMetrics{display:flex;top:22px;right:24px;gap:0;padding:13px 4px;pointer-events:none}
+.presenting #guideMetrics>div{padding:0 16px;border-left:1px solid var(--line-2);min-width:98px}
+.presenting #guideMetrics>div:first-child{border:0}
+#guideMetrics small{color:#b3c2ca;font-size:11px;display:block}
+#guideMetrics b{display:block;font-weight:500;color:#f7f3eb;font-size:17px;line-height:1.65;white-space:nowrap}
+#guideMetrics>div:last-child b{color:var(--teal)}
+.presenting #lab{top:110px;max-height:calc(100vh - 212px);right:24px}
+.presenting #lab :is(.lab-row:first-child,.map-choice){display:none}
+.presenting #lab .panel-inner{padding:8px 17px 14px}
+@media(max-width:1080px){
+ .presenting .chapter-foot{flex-direction:column;gap:9px;bottom:12px;padding:10px 16px}
+ .presenting #guideMetrics>div{padding:0 9px;min-width:0}
+ .presenting .chapter-title{gap:9px;left:12px}
+ .presenting #chapterClock{display:none}
+}
+body.uncluttered #labels{display:none}
+
+.bench-entry{display:flex;align-items:center;gap:12px;margin-top:12px;border-top:1px solid var(--line);padding-top:14px}
+.testing :is(#chapterMenu,#lab,#viewport,#scene,dialog){pointer-events:none}
+.testing .chapter-actions{display:none}
+.testing #chapterClock:after{content:"  ·  自测中";font-size:12px;color:var(--teal)}
+#benchReport{margin:auto;width:min(680px,94vw);max-height:92vh;overflow:auto;background:#111d26;color:var(--txt);border:1px solid var(--line-2);border-radius:16px;padding:18px 24px}
+#benchReport::backdrop{background:#090f18a8}
+#benchReport h2{font-size:21px;font-weight:500;color:var(--teal);margin:12px 0 5px}
+#benchReport p{font-size:12px;color:#b8c7d4}
+#benchReport table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin:14px 0}
+#benchReport :is(td,th){text-align:right;padding:7px 0;border-bottom:1px solid var(--line)}
+#benchReport :is(td,th):first-child{text-align:left}
+#benchReport th,#benchReport tbody tr:last-child{color:var(--gold-2)}

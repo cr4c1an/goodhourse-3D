@@ -8,11 +8,11 @@ const sites = {
   dining: [-1.20, -4.41, 0], bed1: [2.36, 2.6, Math.PI / 2]
 };
 
-// 物业值班终端仅在打开时创建。静态屏幕只在回执变化时重绘，不加入主场景的帧循环。
+// 终端开机画面随住宅准备，静态屏幕只在回执变化时重绘。
 function serviceDesk(safe) {
   const dialog = document.createElement('dialog');
   dialog.setAttribute('aria-label', '物业值班终端');
-  dialog.style.cssText = 'width:min(710px,90vw,108vh);padding:0;border:0;background:transparent;color:white;margin:auto';
+  dialog.style.cssText = 'position:fixed;inset:0;z-index:32;width:min(710px,90vw,92vh);padding:0;border:0;background:transparent;color:white;margin:auto';
   document.body.appendChild(dialog);
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   renderer.outputEncoding = T.sRGBEncoding;
@@ -93,7 +93,7 @@ export function smartHome() {
   const slate = new T.MeshStandardMaterial({color: 0x273749, roughness: .36});
   const indicators = new T.InstancedMesh(new T.SphereGeometry(.013, 10, 8), new T.MeshBasicMaterial({toneMapped: false}), 7);
   const pose = new T.Object3D(), color = new T.Color();
-  let desk: ReturnType<typeof serviceDesk>, opener = '', drill, signal = '', sound = false, audio: AudioContext;
+  let opener = '', drill, signal = '', sound = false, audio: AudioContext;
   function chime(ok: boolean) {
     if (!sound) return;
     const note = audio.createOscillator(), gain = audio.createGain(), t = audio.currentTime;
@@ -116,10 +116,10 @@ export function smartHome() {
     return sound;
   }
   function showDesk() {
-    desk ??= serviceDesk(safe);
     opener = HV.themes.active;
     drill = safe.before;
-    desk.dialog.showModal();
+    if (document.body.classList.contains('presenting')) desk.dialog.show();
+    else desk.dialog.showModal();
     desk.draw();
   }
   function locate(key: keyof typeof sites = 'hub') {
@@ -225,7 +225,7 @@ export function smartHome() {
   wrist.name = '随身呼叫器 WB-01';
   wrist.position.x = -2.5;
   const beacon = new T.Mesh(new T.RingGeometry(.062,.07,36), new T.MeshBasicMaterial({
-    transparent:true, depthTest:false, depthWrite:false, toneMapped:false
+    transparent:true, depthTest:true, depthWrite:false, toneMapped:false
   }));
   beacon.renderOrder = 10;
   beacon.visible = false;
@@ -234,13 +234,13 @@ export function smartHome() {
   let elapsed = 0;
   function update(dt: number) {
     const active = safe.scene === 'call';
-    if (desk?.dialog.open && (opener !== HV.themes.active || drill !== safe.before)) desk.dialog.close();
-    if (safe.elder && !wrist.parent) safe.elder.root.getObjectByName('Bip01_L_Hand').add(wrist);
+    if (desk.dialog.open && (opener !== HV.themes.active || drill !== safe.before)) desk.dialog.close();
+    if (safe.elder && !wrist.parent) safe.elder.root.getObjectByName('Bip01_R_Hand').add(wrist);
     const status = safe.callStatus;
     if (signal !== status) {
       signal = status;
       if (active && status !== '已发送') chime(status === '已应答');
-      if (desk?.dialog.open) desk.draw();
+      if (desk.dialog.open) desk.draw();
     }
     for (let i = 0; i < leds.length; i++) indicators.setColorAt(i, color.setHex(leds[i]()));
     indicators.instanceColor.needsUpdate = true;
@@ -260,5 +260,8 @@ export function smartHome() {
     const tint = status === '已应答' ? mint : status === '已发送' ? red : amber;
     for (const obj of [room, pin, button, beacon]) obj.material.color.setHex(tint);
   }
+  // 加载遮罩撤下之前完成首次分配和材质编译，避免导览中途创建上下文。
+  const desk = serviceDesk(safe);
+  desk.draw();
   return {update, showDesk, locate, toggleSound, get sound() { return sound; }};
 }

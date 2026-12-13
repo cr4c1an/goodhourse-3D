@@ -52,6 +52,21 @@ module.exports = async function testTour(page) {
       check(snapshots() === baseline, '退出后设备、图层、门窗未恢复');
       reports.push({ passed, before, actual });
     }
+    const field = name => document.getElementById(name);
+    field('sunFloor').value = '2';
+    field('period').value = 'day';
+    guide.load('daylight');
+    guide.pause();
+    guide.frame();
+    check(HV.app.camera.position.y > 10 && !HV.layers.f2 && field('period').value === 'now', '首帧采光机位或时间范围');
+    guide.exit();
+    check(field('sunFloor').value === '2' && field('period').value === 'day', '未还原手动采光条件');
+    guide.load('fire');
+    guide.takeover();
+    for (let i = 0; i < 425; i++) HV.advance(.05);
+    guide.pause();
+    check(guide.time === 0 && !themes.safety.evacActual, '接管后未重新开始演练');
+    guide.exit();
     const initialLayers = { ...HV.layers };
     HV.ui.setTheme('map');
     const origin = HV.roomMap.origin;
@@ -81,7 +96,25 @@ module.exports = async function testTour(page) {
   assert.equal(await page.evaluate(() => HV.sim.state.hour), frozen);
   await page.locator('#playChapter').click();
   await page.waitForFunction(h => HV.sim.state.hour > h, frozen);
+  await page.locator('#chapterMode').click();
+  assert.equal(await page.evaluate(() => document.body.classList.contains('presenting')), false);
+  await page.locator('#playChapter').click();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.evaluate(() => HV.guide.id), 'water');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.evaluate(() => HV.guide.id), 'energy');
   await page.locator('#endGuide').click();
+  await page.locator('#guideButton').click();
+  await page.locator('#demoBench').click();
+  await page.waitForFunction(() => HV.guide.id === 'access');
+  await page.keyboard.press('f');
+  await page.keyboard.down('6');
+  await page.keyboard.down('6');
+  await page.keyboard.up('6');
+  assert.deepEqual(await page.evaluate(() => [HV.walk.active, HV.themes.active]), [false, 'comfort']);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.body.classList.contains('testing'));
+  assert.equal(await page.locator('#benchReport').isVisible(), false);
   await page.locator('#toolsButton').click();
   await page.locator('#slice1').click();
   for (const pass of ['normal','wire','uv','ao','sky','lamp','pbr']) {
@@ -105,5 +138,5 @@ module.exports = async function testTour(page) {
   await page.keyboard.press('f');
   assert.equal(await page.evaluate(() => HV.walk.grounded), true);
   await page.keyboard.press('Escape');
-  console.log('通过 · 导览暂停、剖切、七个渲染通道与步行飞行切换');
+  console.log('通过 · 导览暂停与接管、自测隔离和取消、剖切、七个渲染通道与步行飞行切换');
 };

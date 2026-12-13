@@ -1,4 +1,5 @@
 import { el, view, restoreView, cutFloor } from './inspector';
+import { cinema, readings } from './cinema';
 
 type Theme = 'safety' | 'comfort' | 'green' | 'smart';
 type Scene = {
@@ -38,10 +39,12 @@ function chapters(): Scene[] {
       [4, '比较同一时刻的夏至阳光和挑檐遮挡。', () => day('summer', 9.5)],
       [8, '切到春秋分并放下遮阳帘，观察采光面积。', () => { day('equinox', 11); set({ shade: true }); }],
       [12, '打开窗扇。流线示意通风方向，数值来自换气模型。', () => {
-        set({ shade: false, winOpen: true, opening: 1, flowOn: true }); play(.25);
+        set({ shade: false });
+        el('airSave').click();
+        set({ winOpen: true, opening: 1, flowOn: true }); play(.25);
       }],
       [18, '返回室内看窗扇和流线，比较关窗前后的换气量。', () => {
-        stop(); inspector.close(false); HV.goCam('living');
+        stop(); inspector.close(false); Object.assign(HV.layers, { roof: true, f2: true, cut: false }); HV.applyLayers(); HV.goCam('living');
       }]
     ] },
     { id: 'energy', title: '光伏与储能', theme: 'green', hour: 6.5, duration: 20, steps: [
@@ -56,7 +59,7 @@ function chapters(): Scene[] {
     ] },
     { id: 'water', title: '雨水收集与灌溉', theme: 'green', hour: 14, duration: 15, steps: [
       [0, '屋面集水，经雨管和过滤器流向东侧地下蓄水池。', () => {
-        set({ rainOn: true, rainRate: 20 }); HV.goCam('harvest'); play(.5);
+        set({ rainOn: true, rainRate: 10 }); HV.goCam('harvest'); play(.5);
       }],
       [4, '剖开地面与池壁，观察地下蓄水和溢流。', () => {
         themes.toggle('tank'); HV.goCam('underground');
@@ -78,7 +81,8 @@ function chapters(): Scene[] {
         day('winter', 19.08); cutFloor(1); smart.scene('home'); play(.1);
       }],
       [7, '进入客厅。自动照明依照在室人数和日光调节。', () => {
-        stop(); sim.seek(19.95); HV.goCam('living');
+        stop(); sim.seek(19.95);
+        Object.assign(HV.layers, { roof: true, cut: false, f2: true }); HV.applyLayers(); HV.goCam('living');
       }],
       [12, '切换影音，观察窗帘、色温和灯光功率。', () => smart.scene('movie')],
       [17, '恢复回家模式，交还传感器自动调光。', () => smart.scene('home')]
@@ -97,7 +101,33 @@ function chapters(): Scene[] {
 }
 
 export function tour() {
-  const scenes = chapters();
+  const scenes = chapters(), director = cinema();
+  const stage = document.body;
+  const metrics = el('guideMetrics'), clock = el('chapterClock');
+  let nextReading = 0;
+  function presentation(on: boolean) {
+    stage.classList.toggle('presenting', on);
+    if (on) stage.dataset.chapter = current.id;
+    else delete stage.dataset.chapter;
+    nextReading = 0;
+  }
+  function frame() {
+    if (!current || manual) return;
+    director.direct(current.id, time, current.duration);
+    if (time < nextReading) return;
+    nextReading = time + .125;
+    clock.textContent = HV.ui.fmtHour(HV.sim.state.hour);
+    const rows = readings(current.id);
+    if (metrics.childElementCount !== rows.length) {
+      metrics.innerHTML = rows.map(() => '<div><small></small><b></b></div>').join('');
+    }
+    rows.forEach(([label, value], i) => {
+      const row = metrics.children[i];
+      if (row.firstChild.textContent !== label) row.firstChild.textContent = label;
+      if (row.lastChild.textContent !== value) row.lastChild.textContent = value;
+    });
+  }
+  const floor = el('sunFloor') as HTMLSelectElement, period = el('period') as HTMLSelectElement;
   const menu = el('guideMenu'), player = el('guidePlayer'), play = el('playChapter');
   const labels = { safety:'安全', comfort:'舒适', green:'绿色', smart:'智慧' };
   const { sim, inspector, spatial, themes, ui } = HV;
@@ -106,6 +136,7 @@ export function tour() {
   let wasPlaying = false;
   function capture() {
     return { view: inspector.origin || view(), mapOrigin: HV.roomMap.origin, sim: sim.snapshot(), space: spatial.snapshot(), theme: themes.active,
+      floor: floor.value, period: period.value, air: el('airBefore').textContent,
       tankCut: themes.green.tankCut, call: themes.safety.callIndex, source: themes.safety.source,
       start: themes.safety.startRoom };
   }
@@ -124,9 +155,13 @@ export function tour() {
     menu.hidden = player.hidden = true;
     if (!current) return;
     clean();
+    presentation(false);
     current = null;
     paused = manual = all = false;
     Object.assign(themes.safety, { callIndex: saved.call, source: saved.source, startRoom: saved.start });
+    floor.value = saved.floor;
+    period.value = saved.period;
+    el('airBefore').textContent = saved.air;
     themes.green.tankCut = saved.tankCut;
     sim.restore(saved.sim);
     ui.setTheme(saved.theme, saved.mapOrigin);
@@ -143,13 +178,18 @@ export function tour() {
     }
     clean();
     current = next;
+    presentation(true);
+    if (id === 'daylight') { floor.value = '1'; period.value = 'now'; }
     if (continuous) inspector.sun.prepare();
     all = continuous;
     step = time = 0;
     paused = manual = false;
     menu.hidden = true;
     player.hidden = false;
-    el('chapterName').textContent = (scenes.indexOf(current) + 1) + ' / 8　' + next.title;
+    el('chapterName').textContent = next.title;
+    el('chapterNo').textContent = '0' + (scenes.indexOf(current) + 1) + ' / 08  ·  ' + labels[next.theme];
+    el('chapterMode').textContent = '自由操作';
+    el('chapterMode').hidden = false;
     play.textContent = '暂停';
     Object.assign(HV.layers, { roof: true, f2: true, cut: false, labels: true });
     HV.applyLayers();
@@ -159,21 +199,36 @@ export function tour() {
     ui.setTheme(current.theme);
     tick(0);
   }
+  function liveDrill() { return ['access','call','fire'].includes(current.id); }
   function pause() {
     if (!current) return;
     if (time >= current.duration) return load(current.id, all);
-    if (manual && wasPlaying) themes.comfort.playing = true;
+    if (manual) {
+      if (liveDrill() || themes.active !== current.theme || HV.inspector.active !== activeTab) return load(current.id, all);
+      HV.walk.exit();
+      HV.app.controls.autoRotate = false;
+      if (wasPlaying) themes.comfort.playing = true;
+      presentation(true);
+      el('chapterMode').hidden = false;
+      el('chapterText').textContent = current.steps[step - 1][1];
+    }
     manual = false;
     paused = !paused;
     play.textContent = paused ? '继续' : '暂停';
   }
+  let activeTab;
   function takeover() {
-    if (!current || manual) return;
+    if (!current || manual || stage.classList.contains('testing')) return;
+    activeTab = inspector.active;
     wasPlaying = themes.comfort.playing;
+    HV.cancelFlight();
+    presentation(false);
+    el('chapterMode').hidden = true;
     paused = manual = true;
-    play.textContent = '继续';
+    play.textContent = liveDrill() ? '重播本段' : '继续';
     themes.comfort.playing = false;
-    el('chapterText').textContent = '自由操作中。继续导览将从当前段落往下播放。';
+    el('chapterText').textContent = liveDrill() ? '自由操作中。人物和设备仍在运行，返回导览会重播本段。' :
+      '自由操作中。切换模块或工具后，继续将重播本段。';
   }
   function tick(dt: number) {
     if (!current || paused) return;
@@ -205,13 +260,29 @@ export function tour() {
   el('prevChapter').onclick = () => advance(-1);
   el('nextChapter').onclick = () => advance(1);
   play.onclick = pause;
+  el('chapterMode').onclick = takeover;
+  el('chapterMenu').onclick = () => el('guideButton').click();
+  HV.app.renderer.domElement.addEventListener('wheel', takeover, { passive: true });
   document.addEventListener('pointerdown', e => {
-    if (!(e.target as HTMLElement).closest('#guidePlayer,#guideMenu,#guideButton')) takeover();
+    if (!(e.target as HTMLElement).closest('#guidePlayer,#guideMenu,#guideButton,#lab')) takeover();
   }, true);
-  document.addEventListener('keydown', e => {
+  // 等控件处理完本次点击再收起导览布局，避免按下瞬间按钮移位。
+  el('lab').addEventListener('click', e => {
+    if (e.isTrusted && (e.target as HTMLElement).closest('button,input,select')) takeover();
+  });
+  window.addEventListener('keydown', e => {
+    if (document.querySelector('dialog:modal') || el('gallery').classList.contains('open')) return;
+    if (stage.classList.contains('testing')) {
+      e.stopPropagation();
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) e.preventDefault();
+      if (e.key === 'Escape') exit();
+      return;
+    }
     if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement).matches('input,textarea,select')) return;
-    if (el('gallery').classList.contains('open')) return;
-    if (e.key === 'Escape') {
+    if (current && !manual && /^Arrow(Left|Right)$/.test(e.key)) {
+      e.preventDefault();
+      advance(e.key === 'ArrowLeft' ? -1 : 1);
+    } else if (e.key === 'Escape') {
       if (!menu.hidden) menu.hidden = true;
       else if (current) exit();
       else inspector.close();
@@ -221,6 +292,8 @@ export function tour() {
   }, true);
   sim.loadScenario = load;
   sim.resetScenario = () => current ? load(current.id, all) : themes.resetVisuals();
-  return { scenes, load, exit, pause, tick, takeover, get id() { return current?.id; },
+  return { scenes, load, exit, pause, tick, takeover, frame, get id() { return current?.id; },
+    get interrupted() { return !current || !all || manual; },
+    get finished() { return current === scenes.at(-1) && time >= current.duration; },
     get frozen() { return paused && !manual; }, get time() { return time; } };
 }

@@ -227,13 +227,30 @@ window.addEventListener('error', function (e) {
     <div class="lab-row"><h2 class="p-title">家庭的一天</h2><button class="p-close" id="guideClose" aria-label="关闭目录">×</button></div>
     <div id="chapterList"></div>
     <div class="lab-row"><button class="btn on" id="allChapters">▶　连续播放</button><small>8 段 · 约 3 分钟 · 空格暂停</small></div>
+    <div class="bench-entry"><button class="btn sm" id="demoBench">演示机自测</button><small>保持前台约 3 分钟，结束后可保存帧时间报告。</small></div>
   </section>
-  <section id="guidePlayer" hidden>
-    <div class="lab-row"><b id="chapterName"></b><button class="p-close" id="endGuide" aria-label="退出导览并恢复">×</button></div>
-    <p id="chapterText"></p>
-    <div class="lab-row"><button class="btn sm" id="prevChapter">上一段</button><button class="btn on sm" id="playChapter">暂停</button>
-      <button class="btn sm" id="restartChapter">重置</button><button class="btn sm" id="nextChapter">下一段</button></div>
-    <span id="chapterProgress"></span>
+  <dialog id="benchReport" aria-label="演示机性能报告">
+    <div class="lab-row"><b class="p-title">八段导览实测</b><button class="p-close" id="benchClose" aria-label="关闭报告">×</button></div>
+    <h2 id="benchSummary"></h2><p id="benchInfo"></p>
+    <table><thead><tr><th>章节</th><th>平均 FPS</th><th>P95 毫秒</th><th>超 40 ms 帧数</th><th>最长毫秒</th></tr></thead><tbody id="benchRows"></tbody></table>
+    <div class="lab-row"><p>含镜头切换，不含初始加载。课程要求平均至少 25 FPS。</p><button class="btn on" id="benchSave">保存 JSON</button></div>
+  </dialog>
+  <section id="guidePlayer" hidden aria-label="家庭的一天">
+    <div class="chapter-title">
+      <button id="chapterMenu" title="章节目录"><span id="chapterNo"></span><b id="chapterName"></b></button>
+      <time id="chapterClock"></time>
+      <button class="p-close" id="endGuide" title="恢复原场景" aria-label="退出导览并恢复">×</button>
+    </div>
+    <div id="guideMetrics" class="mono"></div>
+    <div class="chapter-foot">
+      <p id="chapterText"></p>
+      <div class="chapter-actions">
+        <button class="btn sm" id="prevChapter" title="上一段 ←">上一段</button><button class="btn on sm" id="playChapter" title="空格暂停或继续">暂停</button>
+        <button class="btn sm" id="nextChapter" title="下一段 →">下一段</button><button class="btn sm" id="restartChapter">重置</button>
+        <button class="btn sm" id="chapterMode">自由操作</button>
+      </div>
+      <span id="chapterProgress"></span>
+    </div>
   </section>
   <button id="showUI" class="chip">显示界面 H</button>
 
