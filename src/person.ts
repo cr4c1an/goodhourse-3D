@@ -89,10 +89,55 @@ export function createPerson(opts: Options = {}) {
     style: opts.style ?? 'idle', speed: 0, path: null as T.Vector3[] | null,
     seg: 0, face: 0, targetFace: 0, onDone: null as (() => void) | null
   };
-  let action = actions[state.style].play(), elapsed = 0;
+  let action = actions[state.style].play(), elapsed = 0, scheduled = false;
   mixer.update(0);
+  const standing = figure.position.y;
+  const world = (joint: T.Object3D) => joint.getWorldPosition(new T.Vector3());
+  const rotation = (joint: T.Object3D) => joint.getWorldQuaternion(new T.Quaternion());
+  const legs = ['L', 'R'].map(side => {
+    const [hip, knee, ankle] = ['Thigh', 'Calf', 'Foot'].map(name => figure.getObjectByName('Bip01_' + side + '_' + name));
+    return { hip, knee, ankle, flat: rotation(ankle) };
+  });
+
+  // 同一套骨架可复用坐姿。按实际腿长解两段逆运动学，脚踝落在沙发与茶几间的空地。
+  function sitOnSofa(point: number[]) {
+    if (state.style === 'sit') return;
+    place(0, 0, 0, 0);
+    scheduled = true;
+    state.style = 'sit';
+    mixer.stopAllAction();
+    actions.sit ??= mixer.clipAction(models.elder.animations.find(c => c.name === 'sit'));
+    actions.sit.reset().play();
+    mixer.update(0);
+    // 坐垫上沿 0.55 m，坐骨中心高出约 15 cm。
+    figure.position.y += .697 - world(figure.getObjectByName('Bip01_Pelvis')).y;
+    function rotate(joint: T.Object3D, q: T.Quaternion) {
+      joint.quaternion.copy(rotation(joint.parent).invert().multiply(q));
+    }
+    function aim(bone: T.Object3D, end: T.Object3D, target: T.Vector3) {
+      const start = world(bone);
+      const delta = new T.Quaternion().setFromUnitVectors(world(end).sub(start).normalize(), target.sub(start).normalize());
+      rotate(bone, delta.multiply(rotation(bone)));
+    }
+    legs.forEach(({hip, knee, ankle, flat}, side) => {
+      const end = new T.Vector3(side ? -.11 : .11, .12, side ? .329 : .323);
+      const start = world(hip), mid = world(knee), axis = end.clone().sub(start);
+      const d = axis.length();
+      const along = (mid.distanceToSquared(start) - mid.distanceToSquared(world(ankle)) + d*d) / (2*d);
+      const across = Math.sqrt(mid.distanceToSquared(start) - along*along);
+      const forward = new T.Vector3(0, axis.z, -axis.y).normalize();
+      aim(hip, knee, start.addScaledVector(axis, along/d).addScaledVector(forward, across));
+      aim(knee, ankle, end);
+      rotate(ankle, flat);
+    });
+    const head = figure.getObjectByName('Bip01_Head');
+    const yaw = Math.atan2(point[2] - 2, -1.98 - point[0]);
+    rotate(head, new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0), yaw).multiply(rotation(head)));
+    place(point[0], point[1], point[2], Math.PI / 2);
+  }
 
   function setPose(style: Pose) {
+    scheduled = false;
     state.style = style;
     const next = actions[style];
     if (next !== action) {
@@ -101,6 +146,24 @@ export function createPerson(opts: Options = {}) {
     }
     const stride = model.strides[style] * scale;
     action.timeScale = state.speed && stride > 0 ? action.getClip().duration * state.speed / stride : 1;
+  }
+
+  // 日常作息按模拟时钟采样，拖回同一时刻仍是同一只脚着地。演练按真实速度走 walkTo。
+  function schedulePose(seconds: number, distance: number, weight: number, minutes: number) {
+    if (state.style === 'sit') {
+      actions.sit.stop();
+      figure.position.y = standing;
+    }
+    scheduled = true;
+    state.style = weight > 0 ? 'walk' : 'idle';
+    const {idle, walk} = actions;
+    idle.play().setEffectiveWeight(1 - weight);
+    idle.time = seconds % idle.getClip().duration;
+    const duration = walk.getClip().duration;
+    walk.play().setEffectiveWeight(weight);
+    // 全天快放时几分钟内已跨越数十米，限制步频以免逐帧交替左右腿。
+    walk.time = Math.min(distance * duration / (model.strides.walk * scale), minutes / 8) % duration;
+    mixer.update(0);
   }
 
   function place(x: number, y: number, z: number, face?: number) {
@@ -139,6 +202,11 @@ export function createPerson(opts: Options = {}) {
       const length = delta.length();
       if (delta.x || delta.z) state.targetFace = Math.atan2(delta.x, delta.z);
       if (step < length) {
+        const after = state.path[state.seg + 2];
+        if (after && length < .32) {
+          const next = Math.atan2(after.x - b.x, after.z - b.z) - state.targetFace;
+          state.targetFace += Math.atan2(Math.sin(next), Math.cos(next)) * .5 * (1 - length / .32);
+        }
         root.position.addScaledVector(delta, step / length);
         break;
       }
@@ -147,18 +215,19 @@ export function createPerson(opts: Options = {}) {
       step -= length;
     }
     const turn = state.targetFace - state.face;
-    state.face += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 10);
+    state.face += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 13));
     root.rotation.y = state.face;
     if (!root.visible) return;
     const d = distance ?? window.HV.app.camera.position.distanceTo(root.position);
     low.visible = d > (low.visible ? 11 : 13);
     high.visible = !low.visible;
+    if (scheduled) return;
     elapsed += dt;
     if (low.visible && elapsed < 1 / 15) return;
     mixer.update(elapsed);
     elapsed = 0;
   }
-  return { root, height, state, avatar, mixer, setPose, walkTo, stop, place, update };
+  return { root, height, state, avatar, mixer, setPose, schedulePose, sitOnSofa, walkTo, stop, place, update };
 }
 
 window.HV.createPerson = createPerson;

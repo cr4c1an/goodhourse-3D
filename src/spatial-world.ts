@@ -22,6 +22,9 @@ function createSpatialWorld() {
   let imported: Rect;
   function setImported(bounds?: import('three').Box3) {
     imported = bounds && [bounds.min.x, bounds.min.z, bounds.max.x, bounds.max.z];
+    HV.residents?.replan?.();
+    HV.inspector?.access.replan();
+    HV.themes?.safety?.replan?.();
   }
 
   let seat: import('three').Group, seatDown = true;
@@ -359,7 +362,7 @@ function createSpatialWorld() {
   function inside(x, z, [a, b, c, d]: Rect, r) {
     return x >= a - r && x <= c + r && z >= b - r && z <= d + r;
   }
-  function blocked([x, y, z]: Point, wheelchair = false) {
+  function blocked([x, y, z]: Point, wheelchair = false, canOpen = false) {
     const r = radius(wheelchair);
     if (onStairs(x, y, z)) {
       return wheelchair || Math.abs(x) > 1.26 - r || z < -2.36 + r ||
@@ -371,7 +374,7 @@ function createSpatialWorld() {
     if (!mouth && maps[(y > 2.7 ? 2 : 0) + Number(wheelchair)][index(x, z)]) return true;
     if (chair.visible && y < 1 && inside(x, z, obstruction, r)) return true;
     if (imported && y < 1 && inside(x, z, imported, r)) return true;
-    return doors.some(d => !d.open && Math.abs(y - d.y) < .7 && inside(x, z, d.rect, r));
+    return doors.some(d => (d.locked || !canOpen && !d.open) && Math.abs(y - d.y) < .7 && inside(x, z, d.rect, r));
   }
 
   // A* 采用八方向邻接，禁止沿两个障碍物相接的角斜切。路径仅合并同坡度的可见直线段。
@@ -516,11 +519,13 @@ function createSpatialWorld() {
     const d = doors[i];
     d.locked = locked;
     if (locked) setDoor(d, false);
+    HV.residents?.replan?.();
     HV.inspector?.access.replan();
     HV.themes?.safety?.replan?.();
   }
   function toggleObstacle() {
     chair.visible = !chair.visible;
+    HV.residents?.replan?.();
     HV.perf.invalidate();
     HV.themes?.safety?.replan?.();
     return chair.visible;
@@ -548,6 +553,7 @@ function createSpatialWorld() {
       d.locked = state.doors[i].locked;
       setDoor(d, state.doors[i].open);
     });
+    HV.residents?.replan?.();
   }
   function reset() {
     HV.perf.invalidate();
@@ -600,6 +606,7 @@ function createSpatialWorld() {
     init, update, route, walk, floor, blocked, doors, points, dynamic, openPath,
     toggleDoor, lockDoor, toggleObstacle, snapshot, restore, reset, setImported,
     toggleSeat, nightLights, get seatDown() { return seatDown; },
+    get imported() { return imported; },
     get obstacle() { return chair.visible; }
   };
 }

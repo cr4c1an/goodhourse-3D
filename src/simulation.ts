@@ -90,7 +90,9 @@ function createSimulation() {
     const ach = leakage + (d.winOpen ? d.opening * (6.2 - leakage) : 0);
     let temp = 22 + (out - 21) * .3 + dayFactor * .8 + direct * 3.5 + people * .14 + lampPower * 2;
     if (d.winOpen) temp += (out - temp) * .35 * d.opening;
-    const conditioning = d.ac ? Math.max(0, temp - (d.eco ? 26 : 24), (d.eco ? 20 : 22) - temp) : 0;
+    const airLoad = (lo: number, hi: number) => d.ac ? Math.max(0, temp - hi, lo - temp) : 0;
+    const ordinary = airLoad(22, 24);
+    const conditioning = d.eco ? airLoad(20, 26) : ordinary;
     if (d.ac) temp += Math.sign(23 - temp) * conditioning * .75;
     const hum = 46 + (d.winOpen ? 6 : 0) + (d.rainOn ? d.winOpen ? 14 : 4 : 0) - (d.ac ? 4 : 0) + people * .9;
     const environment = { out, temp, hum, lux, dayFactor, ach, people };
@@ -105,14 +107,17 @@ function createSimulation() {
     const loads = [d.ac ? .08 + conditioning * .15 : 0, lampPower,
       occupancy.KITCHEN ? 1.2 : .05, occupancy.BATH1 || occupancy.BATH2 ? 1.3 : .02,
       (d.eco ? .055 : .11) + people * .034 + (d.cur === 'movie' ? .15 : 0) + pumpNow];
-    return { environment, lights, occupancy, pvClear: array.clear, pvNow, waterNow, pumpNow, loads, loadNow: loads.reduce((a, b) => a + b, 0) };
+    // 同一时刻、天气、人员与设备需求。普通方案收窄温控区间，取消待机节能，全部由电网供电。
+    const loadNow = loads.reduce((a, b) => a + b, 0);
+    const referenceNow = loadNow + (d.eco ? .055 + .15 * (ordinary - conditioning) : 0);
+    return { environment, lights, occupancy, pvClear: array.clear, pvNow, waterNow, pumpNow, loads, loadNow, referenceNow };
   }
 
   // 储能额定 10 kWh，双向逆变 3 kW，单向效率 95%。正数为充电、购电。
   const capacity = 10, eta = .95, reserve = .9;
   function counters() {
     return {
-      gen: 0, use: 0, breakdown: [0, 0, 0, 0, 0], battery: 4, losses: 0, bought: 0, sold: 0,
+      gen: 0, use: 0, reference: 0, breakdown: [0, 0, 0, 0, 0], battery: 4, losses: 0, bought: 0, sold: 0,
       water: 0, collected: 0, overflow: 0, tank: 1.86, co2: 620
     };
   }
@@ -137,6 +142,7 @@ function createSimulation() {
     m.sold += Math.max(0, -f.gridNow) * dt;
     m.gen += f.pvNow * dt;
     m.use += f.loadNow * dt;
+    m.reference += point.referenceNow * dt;
     point.loads.forEach((p, i) => { m.breakdown[i] += p * dt; });
     m.collected += f.rainNow * dt;
     m.water += f.waterNow * dt;
@@ -184,7 +190,7 @@ function createSimulation() {
     const point = sample(hour, devices, meters.tank);
     const power = flows(meters, devices, point, 1 / 3600);
     const energy = {
-      ...totals, ...power, pvClear: point.pvClear, capacity, loads: breakdown, tankK: totals.tank / 3,
+      ...totals, ...power, referenceNow: point.referenceNow, pvClear: point.pvClear, capacity, loads: breakdown, tankK: totals.tank / 3,
       irrigating: power.waterNow > 0, co2: totals.gen * .5703
     };
     return { ...timeline, devices, energy, lights: point.lights, occupancy: point.occupancy,
@@ -256,6 +262,10 @@ function createSimulation() {
       return () => listeners.delete(fn);
     },
     select<T>(selector: (s: HouseState) => T) { return selector(state); },
+    refreshFrom(hour: number) {
+      cache.length = Math.min(cache.length, Math.floor(hour * 60) + 1);
+      return sync(true);
+    },
     dispatch, step, seek, snapshot, restore, reset
   };
 }

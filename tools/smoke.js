@@ -76,7 +76,10 @@ async function run() {
       console.log('通过', entry === local ? 'file' : 'http', state.house.meshes, '住宅网格，', state.site, '场地网格');
     }
     await page.evaluate(require('./test-residents.cjs'));
-    console.log('通过 · 全天居民动线、人数、脚底高度、步态和远近景切换');
+    // 空间回归会切换门锁和长凳。等门扇复位、连续阴影回到静止档。
+    await page.waitForFunction(() => !HV.app.renderer.shadowMap.needsUpdate && HV.perf.shadowSize === HV.quality.shadow);
+    await page.waitForTimeout(380);
+    console.log('通过 · 全天居民动线、动态避障、人数、观影坐姿、脚底高度、步态和远近景切换');
     const shadow = await page.evaluate(async () => {
       const { renderer, camera, controls, scene } = HV.app;
       const next = () => new Promise(requestAnimationFrame);

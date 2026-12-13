@@ -21,6 +21,7 @@ HV.residents = {
 const change = patch => sim.dispatch({ type: 'device', patch });
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + ' ≠ ' + b);
 function balance(e) {
+  assert.ok(e.reference >= e.use - 1e-8 && e.referenceNow >= e.loadNow - 1e-8);
   near(e.gridNow + e.pvNow, e.loadNow + e.batteryNow);
   near(e.gen + e.bought + 4, e.use + e.sold + e.losses + e.battery);
   near(e.loads.reduce((a, b) => a + b, 0), e.use);
@@ -108,4 +109,20 @@ const room = HV.ROOMS.KITCHEN;
 near(point.x * (room.x1 - room.x0) + room.x0, 3.4);
 near(point.z * (room.z1 - room.z0) + room.z0, -2.75);
 assert.equal(point.minutes, 30);
+sim.reset();
+sim.seek(5);
+const early = sim.state.energy;
+change({ eco: false, pvOn: false, batteryOn: false });
+sim.seek(17);
+const normal = sim.state.energy;
+near(normal.loadNow, normal.referenceNow);
+near(normal.use - early.use, normal.reference - early.reference);
+near(normal.bought - early.bought, normal.use - early.use);
+sim.seek(5);
+change({ eco: true, pvOn: true, batteryOn: true });
+sim.seek(17);
+const green = sim.state.energy;
+near(green.reference, normal.reference);
+assert.ok(green.use < normal.use && green.bought < normal.bought);
+console.log('通过 · 同天气、同作息、同设备需求的普通与节能方案对照');
 console.log('通过 · 时间回放与分支、实时及累计电量平衡、雨水守恒、光照和作息联动');
