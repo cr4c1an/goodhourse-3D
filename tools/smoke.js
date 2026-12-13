@@ -21,6 +21,42 @@ async function checkLayout(page) {
   });
 }
 
+async function checkWalk(page) {
+  const pose = () => page.evaluate(() => {
+    const { camera, controls } = HV.app;
+    return { p: camera.position.toArray(), dir: camera.getWorldDirection(new THREE.Vector3()).toArray(),
+      walk: document.body.classList.contains('walking'), auto: controls.autoRotate, shadows: HV.perf.shadowPasses };
+  });
+  const near = (v, w) => v.every((n, i) => Math.abs(n - w[i]) < 1e-5);
+  await page.locator('#dockRoom').selectOption('living');
+  await page.waitForFunction(() => HV.app.camera.fov === HV.CAMS.living.fov);
+  const a = await pose();
+  await page.locator('#btnTour').click();
+  await page.keyboard.down('w');
+  await page.waitForFunction(x => HV.app.camera.position.x < x - .12, a.p[0]);
+  await page.keyboard.up('w');
+  const b = await pose();
+  assert.ok(b.walk && !b.auto && b.p[2] < a.p[2] && Math.abs(a.p[1] - b.p[1]) < 1e-5);
+  await page.mouse.move(460, 410);
+  await page.mouse.down();
+  await page.mouse.move(630, 220, { steps: 3 });
+  await page.mouse.up();
+  const c = await pose();
+  assert.ok(near(b.p, c.p) && c.dir[1] > 0 && c.dir[0] > b.dir[0]);
+  await page.keyboard.down('d');
+  await page.waitForFunction(x => HV.app.camera.position.x > x + .08, c.p[0]);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  const d = await pose();
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  assert.ok(near(d.p, (await pose()).p));
+  await page.keyboard.up('d');
+  await page.keyboard.press('Escape');
+  const end = await pose();
+  assert.ok(!end.walk && near(d.dir, end.dir) && near(d.p, end.p));
+  assert.equal(end.shadows, a.shadows);
+  console.log('通过 · WASD 接管环绕、水平移动、原地转头、失焦停步与退出');
+}
+
 async function run() {
   const root = path.join(ROOT, 'dist');
   const { browser, page, errs } = await openPage();
@@ -59,6 +95,28 @@ async function run() {
       });
       if (count !== HV.quality.lights || !lit) throw Error('灯光预算或光照图异常');
       if (HV.trees.some(t => t.lod.levels.filter(o => o.visible).length > 1)) throw Error('树冠重复绘制');
+      let paintings = 0;
+      HV.house.root.traverse(o => {
+        if (!/^DEC_.*_(ART|GALLERY)_/.test(o.name)) return;
+        const front = name => {
+          const part = o.children.find(m => m.material.name.startsWith(name));
+          part.geometry.computeBoundingBox();
+          return part.position.z + part.geometry.boundingBox.max.z;
+        };
+        const paper = front('paper_');
+        if (paper - front('frame_') < .0015 || front('art_') - paper < .0015) throw Error('画框共面 ' + o.name);
+        paintings++;
+      });
+      if (paintings !== 7) throw Error('未找到全部装饰画');
+      const bottom = name => new THREE.Box3().setFromObject(HV.house.root.getObjectByName(name)).min.y;
+      if (bottom('stone_0259') - bottom('mesh_0265') < .0005) throw Error('一层窗套与金属压条共面');
+      for (const { lod } of HV.trees) {
+        const { caster, proxy } = lod;
+        if (!caster.castShadow || !proxy.castShadow || !proxy.material.alphaTest ||
+            proxy.material.map !== caster.material.map || proxy.instanceMatrix !== caster.instanceMatrix) {
+          throw Error('树影未使用固定层的叶片轮廓');
+        }
+      }
       HV.themes.comfort.setHour(19);
       return start;
     });
@@ -67,7 +125,7 @@ async function run() {
     await page.waitForFunction(() => !document.getElementById('perf').hidden &&
       document.getElementById('perf').textContent.includes('P95'));
     await page.keyboard.press('p');
-    console.log('通过 · 阴影缓存与失效、像素与灯光预算、UV2、树冠层级、独立帧时间面板');
+    console.log('通过 · 阴影缓存与失效、像素与灯光预算、UV2、画框和窗套间距、叶片投影、独立帧时间面板');
     const draws = await page.evaluate(() => {
       const { scene, camera, renderer } = HV.app;
       function render(on) {
@@ -116,6 +174,7 @@ async function run() {
       await page.locator('[data-theme="' + theme + '"]').click();
       await page.locator('#dock').getByRole('button', { name, exact: true }).click();
     }
+    await checkWalk(page);
     await trigger('safety', '呼叫');
     assert.equal(await page.evaluate(() => HV.themes.safety.scene), 'call');
     await trigger('comfort', '开窗');
@@ -138,6 +197,8 @@ async function run() {
     await page.evaluate(() => HV.themes.toggle('light'));
     const layers = await page.evaluate(() => ({ ...HV.layers }));
     await page.keyboard.press('6');
+    await page.keyboard.press('w');
+    assert.ok(await page.locator('#btnWalk').isDisabled() && !(await page.evaluate(() => document.body.classList.contains('walking'))));
     const mapButton = key => page.locator('[data-map="' + key + '"]').click();
     const rows = page.locator('#mapValues .map-row');
     assert.equal(await rows.count(), 5);
@@ -158,6 +219,8 @@ async function run() {
     assert.deepEqual(await page.evaluate(() => HV.layers), layers);
     console.log('通过 · 两层分布、活动累计与清零、开窗联动、图层恢复');
     await page.locator('#btnGalleryTop').click();
+    await page.keyboard.press('w');
+    assert.equal(await page.locator('#btnWalk').getAttribute('aria-pressed'), 'false');
     await page.locator('#gGrid img').first().evaluate(img => img.decode());
     assert.deepEqual(errs, []);
     console.log('通过 · 呼叫、开窗、雨水、影音、图集');
