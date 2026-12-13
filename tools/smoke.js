@@ -39,6 +39,35 @@ async function run() {
       assert.deepEqual(errs, []);
       console.log('通过', entry === local ? 'file' : 'http', state.house.meshes, '住宅网格，', state.site, '场地网格');
     }
+    const shadow = await page.evaluate(async () => {
+      const { renderer, camera, controls, scene } = HV.app;
+      const next = () => new Promise(requestAnimationFrame);
+      const start = HV.perf.shadowPasses;
+      controls.autoRotate = true;
+      for (let i = 0; i < 7; i++) await next();
+      controls.autoRotate = false;
+      if (HV.perf.shadowPasses !== start) throw Error('旋转相机导致阴影重绘');
+      if (renderer.domElement.width * renderer.domElement.height > HV.quality.pixels) throw Error('超出像素预算');
+      let count = 0, lit = 0;
+      scene.traverseVisible(o => {
+        if (!o.layers.test(camera.layers)) return;
+        if (o.isPointLight) count++;
+        if (o.isMesh && o.material.lightMap) {
+          if (!o.geometry.attributes.uv2 || !o.geometry.attributes.roomLamp) throw Error('合批丢失光照坐标');
+          lit++;
+        }
+      });
+      if (count !== HV.quality.lights || !lit) throw Error('灯光预算或光照图异常');
+      if (HV.trees.some(t => t.lod.levels.filter(o => o.visible).length > 1)) throw Error('树冠重复绘制');
+      HV.themes.comfort.setHour(19);
+      return start;
+    });
+    await page.waitForFunction(n => HV.perf.shadowPasses > n, shadow);
+    await page.keyboard.press('p');
+    await page.waitForFunction(() => !document.getElementById('perf').hidden &&
+      document.getElementById('perf').textContent.includes('P95'));
+    await page.keyboard.press('p');
+    console.log('通过 · 阴影缓存与失效、像素与灯光预算、UV2、树冠层级、独立帧时间面板');
     const draws = await page.evaluate(() => {
       const { scene, camera, renderer } = HV.app;
       function render(on) {
@@ -91,10 +120,22 @@ async function run() {
     assert.equal(await page.evaluate(() => HV.themes.safety.scene), 'call');
     await trigger('comfort', '开窗');
     assert.equal(await page.evaluate(() => HV.themes.comfort.winOpen), true);
+    const beforeOpening = await page.evaluate(() => HV.perf.shadowPasses);
+    await page.waitForFunction(n => HV.perf.shadowPasses > n &&
+      HV.house.windows.some(w => w.hinge && Math.abs(w.hinge.rotation.y) > .25), beforeOpening);
     await trigger('green', '雨水');
     assert.equal(await page.evaluate(() => HV.themes.green.rainOn), true);
     await trigger('smart', '影音');
     assert.equal(await page.evaluate(() => HV.themes.smart.cur), 'movie');
+    await page.waitForFunction(() => HV.lighting.levels.value.every((v, i) =>
+      Math.abs(v - HV.house.lamps[i].target) < .08));
+    await page.evaluate(() => HV.themes.toggle('light'));
+    await page.waitForFunction(() => HV.lighting.levels.value.every(v => v < .03));
+    assert.ok(await page.evaluate(() => {
+      const lamps = HV.house.lamps.flatMap(l => l.accents);
+      return lamps.length && lamps.every(m => m.emissiveIntensity < .03);
+    }));
+    await page.evaluate(() => HV.themes.toggle('light'));
     const layers = await page.evaluate(() => ({ ...HV.layers }));
     await page.keyboard.press('6');
     const mapButton = key => page.locator('[data-map="' + key + '"]').click();

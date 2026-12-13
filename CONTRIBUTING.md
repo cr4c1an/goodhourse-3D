@@ -4,11 +4,12 @@
 
 ## 本地开发
 
-- 双击 `index.html` 可以检查离线入口。平时运行 `node tools/serve.js`，打开终端给出的地址。去掉 `?quality=preview` 可查看完整画质。
+- 双击 `index.html` 可以检查离线入口。平时运行 `node tools/serve.js`，打开终端给出的地址。去掉 `?quality=preview` 恢复自动画质。按 P 查看真实帧时间，固定比例对照用 `node tools/bench.js high --fixed`。
 - 查看器使用原生脚本与 `window.HV`。在 `index.html` 中按依赖顺序注册脚本，`main.js` 最后装配场景。自动化脚本等 `HV.ready`，无需猜测加载耗时。
 - 运行时的几何来自 GLB。修改程序化建筑或家具后，先用 `export.html` 对应的工具试导出，再核对精修模型、节点名与语义表。修改贴图或布局时，确认双击与 HTTP 都能显示。
 - 程序化摆件、材质与场地各自使用固定的随机序列，新增装饰时沿用所在模块的 `rnd()`。回归会重复打开建模页，对照每个网格的包围盒。
 - 同楼层的不透明静态构件会合批。新增会移动、切换显隐或需要独立改材质的节点时，在 `src/batches.js` 的动态集合保留对应子树。控制台执行 `HV.batches.enable(false)` 可以对照原始绘制。
+- 添加会投影的动画时，几何变化期间调用 `HV.perf.invalidate()`。修改建筑或灯位后，按 README 第 31 节重烘光照图。保留板件名称、顶点顺序和第二套 UV 的对应关系。
 - 生成物与临时截图留在 `dist/`、`export/` 或 `docs/viewer/`。住宅及场地离线副本已随仓库提供，只在模型或语义变化时运行 `node tools/embed-assets.js`。不要手改 Base64。
 
 ## 提交前按改动范围检查
