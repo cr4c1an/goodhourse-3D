@@ -37,7 +37,14 @@
       plane.position.set((x0 + x1) / 2, y + 0.085, (z0 + z1) / 2);
       HV.app.scene.add(plane);
       const label = HV.app.addLabel('', [plane.position.x, y + 0.75, plane.position.z], 'room map-tag');
-      surfaces.push({ zone, label, plane, ctx, texture, image: ctx.createImageData(96, 96) });
+      const mask = new Uint8Array(96 * 96);
+      for (let j = 0; j < 96; j++) {
+        for (let i = 0; i < 96; i++) {
+          const p = [x0 + (i + .5) / 96 * (x1 - x0), y, z0 + (j + .5) / 96 * (z1 - z0)];
+          mask[j * 96 + i] = HV.spatial.blocked(p) ? 0 : 255;
+        }
+      }
+      surfaces.push({ zone, label, plane, ctx, texture, mask, image: ctx.createImageData(96, 96) });
     });
   }
 
@@ -59,7 +66,7 @@
           image.data[i] = rgb >> 16;
           image.data[i + 1] = (rgb >> 8) & 255;
           image.data[i + 2] = rgb & 255;
-          image.data[i + 3] = 255;
+          image.data[i + 3] = item.mask[i / 4];
         }
       }
       ctx.putImageData(image, 0, 0);
@@ -100,7 +107,12 @@
     const active = metric === 'activity';
     const title = active && !peak.value ? '暂无活动记录' :
       (active ? '停留最久' : '本层最高') + ' · ' + peak.zone.name + '　' + peak.text + ' ' + unit;
-    document.getElementById('mapSummary').textContent = title;
+    const advice = {
+      KITCHEN: '优先保持餐厨通道畅通', DINING: '餐桌周边预留通行空间', LIVING: '沙发与走廊间避免放置散凳',
+      STUDY: '书桌侧重采光与新风', BATH1: '检查扶手和轮椅回转空间', BATH2: '注意干湿分区与通风'
+    };
+    document.getElementById('mapSummary').textContent = title + (active && peak.value ?
+      '。' + (advice[peak.zone.id] || '保持床边至门口的通行净空') + '。' : '');
     if (active) {
       document.getElementById('mapRange').textContent = HV.ui.fmtHour(since / 60) + ' – ' + HV.ui.fmtHour(minute / 60);
     }
@@ -124,10 +136,10 @@
     frame();
   }
 
-  function enter(layers) {
+  function enter(layers, origin) {
     if (!surfaces.length) init();
     const { camera, controls } = HV.app;
-    saved = {
+    saved = origin || {
       layers, p: camera.position.toArray(), t: controls.target.toArray(),
       fov: camera.fov, rotate: controls.autoRotate
     };
@@ -184,5 +196,5 @@
     HV.ui.renderPanel(true);
   });
   window.addEventListener('resize', function () { if (saved) frame(); });
-  HV.roomMap = { enter, leave, update, panel, frame };
+  HV.roomMap = { enter, leave, update, panel, frame, get origin() { return saved; } };
 })();

@@ -14,23 +14,23 @@
   });
 
   // 三位居民各自的 [开始分钟, 结束分钟, 房间, 相对横坐标, 相对纵坐标]。
-  const routines = [
+  const routines: [number, number, string, number, number][][] = [
     [
       [300, 390, 'MASTER', .55, .52], [395, 415, 'BATH2', .38, .65],
       [420, 450, 'KITCHEN', .42, .38], [451, 475, 'DINING', .62, .46],
-      [1060, 1100, 'KITCHEN', .68, .52], [1105, 1145, 'DINING', .62, .46],
+      [900, 1055, 'LIVING', .78, .53], [1060, 1100, 'KITCHEN', .68, .52], [1105, 1145, 'DINING', .62, .46],
       [1150, 1220, 'LIVING', .35, .58], [1225, 1260, 'STUDY', .48, .37]
     ], [
-      [300, 410, 'MASTER', .32, .52], [415, 438, 'BATH1', .5, .42],
+      [300, 410, 'MASTER', .55, .17], [415, 438, 'BATH1', .5, .42],
       [440, 470, 'DINING', .29, .46], [480, 690, 'STUDY', .56, .56],
       [700, 725, 'KITCHEN', .61, .42], [730, 760, 'DINING', .4, .38],
       [770, 815, 'LIVING', .68, .34], [830, 1040, 'STUDY', .56, .56],
       [1045, 1085, 'LIVING', .36, .42], [1090, 1140, 'DINING', .32, .47],
       [1145, 1180, 'KITCHEN', .33, .45], [1185, 1260, 'LIVING', .63, .63]
     ], [
-      [300, 415, 'BEDROOM2', .55, .55], [419, 435, 'BATH2', .54, .65],
+      [300, 417, 'BEDROOM2', .55, .55], [419, 435, 'BATH2', .54, .65],
       [440, 470, 'DINING', .49, .65], [1000, 1045, 'LIVING', .47, .43],
-      [1050, 1105, 'BEDROOM2', .29, .33], [1110, 1145, 'DINING', .49, .65],
+      [1050, 1105, 'BEDROOM2', .29, .33], [1110, 1147, 'DINING', .49, .65],
       [1150, 1210, 'LIVING', .47, .46], [1215, 1235, 'BATH1', .56, .32],
       [1240, 1260, 'BEDROOM2', .5, .45]
     ]
@@ -38,6 +38,21 @@
 
   function visits(id, from, to) {
     const points = [];
+    // 运行时使用避障后的真实落脚点。离线户型检查不载入人物，按原作息做时间校验。
+    if (HV.residents?.days.length) {
+      const zone = zones.find(z => z.id === id);
+      for (const day of HV.residents.days) {
+        for (const slot of day) {
+          if (slot.room !== id) continue;
+          const minutes = Math.min(to, slot.to) - Math.max(from, slot.from);
+          if (minutes <= 0) continue;
+          const x = (slot.point[0] - zone.x0) / (zone.x1 - zone.x0);
+          const z = (slot.point[2] - zone.z0) / (zone.z1 - zone.z0);
+          points.push({ x, z, minutes });
+        }
+      }
+      return points;
+    }
     for (const day of routines) {
       for (const [start, end, room, x, z] of day) {
         if (room !== id) continue;
@@ -55,7 +70,8 @@
     const sum = list => list.reduce((n, p) => n + p.minutes, 0);
     const usage = Math.min(1, sum(visits(zone.id, now - 30, now)) / 30);
     const kitchen = zone.id === 'KITCHEN', bath = zone.id.startsWith('BATH');
-    const air = comfort.winOpen ? 0.35 : (ac ? 0.65 : 1);
+    const closed = ac ? .65 : 1;
+    const air = closed - (comfort.winOpen ? (closed - .35) * comfort.opening : 0);
     const sun = zone.sun * comfort.dayFactor * (comfort.shade ? 0.4 : 1);
     return {
       temp: comfort.temp + 1.9 * sun + (zone.floor - 1) * 0.5 + usage * (kitchen ? 2 : 0.6) * air,
@@ -70,5 +86,5 @@
     return Math.round(sum / zones.length);
   }
 
-  HV.roomData = { zones, visits, read, averagePM };
+  HV.roomData = { routines, zones, visits, read, averagePM };
 })();
