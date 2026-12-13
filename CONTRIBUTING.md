@@ -1,6 +1,6 @@
 # 协作与回归
 
-沿用已有提交风格。在自己的 fork 按一轮改动建分支，例如 `v28-refactor`。英文类型后接中文摘要，例如 `fix: 剖切后仅拾取可见构件`。工具、行为修复、功能与验证分开提交。交互变动同步到 [验收说明](docs/v28-验收.md)。
+沿用已有提交风格。在自己的 fork 按一轮改动建分支，例如 `v29-final`。英文类型后接中文摘要，例如 `fix: 剖切后仅拾取可见构件`。工具、行为修复、功能与验证分开提交。交互变动同步到 [验收说明](docs/v29-验收.md)。
 
 ## 两个入口
 
@@ -20,6 +20,12 @@
 | 建筑几何 | 构建后用 `node tools/export-glb.js export/house.glb building` 试导出，再用 `node tools/verify-glb.js export/house.glb` 回读 |
 | 短时性能对照 | `npm run bench -- high --1080 --fixed` 采样概览、环绕和动态日照。去掉 `--fixed` 允许自适应 |
 | 演示验收 | `npm run bench:demo` 连续八段。保留 GPU、画布大小、帧数、均值、P95、最大帧间隔与超过 40 ms 的帧数 |
+
+## 验收压缩包
+
+1. 先运行 `npm test` 和 `npm run pack:win`。把演示 ZIP 解压至空目录，保留顶层 `house-viewer`。
+2. 在源码目录执行 `npm run test:release -- "D:\演示\house-viewer"`，替换为实际路径。记录保存在 `export/bench-release.json`，首页和成绩表在同目录。用实测的视口、画布宽度和设备信息更新验收文档。
+3. 提交后运行 `npm run pack:source`。此命令只归档 Git 的 `HEAD`。解压后用 `npm ci`、`npm run check` 和 `npm run build` 验证另一份工程。归档本身不含 Git 历史。
 
 ## 建筑与灯位变动后重烘
 
