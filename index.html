@@ -76,7 +76,7 @@
 .topbar .chip.g-entry{
   cursor:pointer;font-family:inherit;color:var(--gold-2);
   border-color:rgba(210,171,108,.45);
-  background:linear-gradient(160deg,rgba(210,171,108,.2),rgba(210,171,108,.05));
+  background:rgba(34,32,26,.92);
   animation:gEntryGlow 2.6s ease-in-out 3;
 }
 .chip.g-entry svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -160,7 +160,7 @@ window.addEventListener('error', function (e) {
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3.2L9 6h6l1.8 2.5H20V19H4z"/><circle cx="12" cy="13.2" r="3.1"/></svg>
       实景图集 <b>13</b>
     </button>
-    <div class="chip live"><i class="pulse"></i> 数字孪生 · 已同步</div>
+    <div class="chip live"><i class="pulse"></i> 数字孪生 · 模拟中</div>
     <div class="chip" id="clock">--:--</div>
     <div class="chip mono" id="fps">-- FPS</div>
   </div>
@@ -186,6 +186,10 @@ window.addEventListener('error', function (e) {
     <button class="rail-btn" data-theme="smart">
       <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h6v6H9z"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>
       <span>智慧</span>
+    </button>
+    <button class="rail-btn" data-theme="map" title="楼层环境与活动热力图（6）">
+      <svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
+      <span>分布</span>
     </button>
     <div class="rail-sep"></div>
     <button class="rail-btn tool" id="btnTour">
@@ -285,6 +289,9 @@ window.addEventListener('error', function (e) {
 <script src="src/curation.js"></script>
 <script src="src/lighting.js"></script>
 <script src="src/batches.js"></script>
+<script src="src/rooms.js"></script>
+<script src="src/room-data.js"></script>
+<script src="src/room-map.js"></script>
 <script src="src/main.js"></script>
 <script>
 /* ============================================================

@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const assert = require('node:assert/strict');
-const { Script } = require('node:vm');
+const { Script, createContext } = require('node:vm');
 const { ROOT, runtimeFiles } = require('./project');
 const inlineModels = require('./embed-assets');
 const files = require('../src/assets');
@@ -21,6 +21,24 @@ for (const dir of ['tools', 'src']) {
     new Script(fs.readFileSync(path.join(ROOT, filename), 'utf8'), { filename });
   }
 }
+// 不启动浏览器即可验证作息区间、楼层划分和环境参数联动。
+const context = createContext({ window: {} });
+for (const name of ['rooms.js', 'room-data.js']) {
+  new Script(fs.readFileSync(path.join(ROOT, 'src', name), 'utf8')).runInContext(context);
+}
+const { zones, read } = context.window.HV.roomData;
+const kitchen = zones.find(z => z.id === 'KITCHEN');
+const c = { hour: 7.5, temp: 24, hum: 50, dayFactor: 0.4, winOpen: false };
+const closed = read(kitchen, c, false, 300);
+assert.equal(closed.activity, 30);
+assert.equal(read(kitchen, c, false, 440).activity, 10);
+assert.equal(read(kitchen, c, false, 450).activity, 0);
+assert.ok(read(kitchen, { ...c, winOpen: true }, false, 300).pm < closed.pm);
+for (const z of zones) {
+  assert.ok(z.x1 > z.x0 && z.z1 > z.z0);
+  const activity = from => read(z, { ...c, hour: 21 }, false, from).activity;
+  assert.equal(activity(300), activity(450) + read(z, c, false, 300).activity);
+}
 const runtime = runtimeFiles();
 const offline = inlineModels();
 for (const file of runtime) {
@@ -29,7 +47,6 @@ for (const file of runtime) {
   if (file in offline) {
     const same = fs.readFileSync(src, 'utf8').replace(/\r\n/g, '\n') === offline[file];
     assert.ok(same, file + ' 已过期，请执行 node tools/embed-assets.js');
-
   }
 }
 const house = gltf(files.house);

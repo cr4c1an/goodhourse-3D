@@ -470,7 +470,7 @@
   function viewSmart() {
     const S = HV.themes.smart;
     const h = [];
-    h.push(head('SMART LIVING', '智慧人居', '场景联动与设备控制，数字孪生体与真实住宅状态保持同步。'));
+    h.push(head('SMART LIVING', '智慧人居', '切换生活场景，观察设备联动和室内环境的模拟变化。'));
     h.push('<div class="kpis">' +
       '<div class="kpi"><b data-v="dev">9<i>/9</i></b><span>在线设备</span></div>' +
       '<div class="kpi"><b data-v="scene">' + (S.sceneName || '日常') + '</b><span>当前场景</span></div>' +
@@ -489,10 +489,10 @@
       toggleRow('安防布防', '门窗磁 + 红外 + 摄像头', 'arm', S.arm) +
       '</div>');
 
-    h.push('<div class="sec"><div class="sec-h"><h3>环境感知</h3><span class="val">实时</span></div>' +
+    h.push('<div class="sec"><div class="sec-h"><h3>环境感知</h3><span class="val">模拟数据</span></div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">' +
       mini('温度', 'temp2', '24.6', '°C') + mini('湿度', 'hum2', '52', '%') +
-      mini('CO₂', 'co2v', '620', 'ppm') + mini('PM2.5', 'pm', '12', 'μg/m³') +
+      mini('CO₂', 'co2v', '620', 'ppm') + mini('PM2.5 均值', 'pm', '—', 'μg/m³') +
       '</div></div>');
 
     h.push('<div class="sec"><div class="sec-h"><h3>设备健康度</h3></div><div class="list">' +
@@ -511,7 +511,7 @@
       '<div class="sw ' + (on ? 'on' : '') + '" onclick="HV.themes.toggle(\'' + key + '\')"></div></div>';
   }
 
-  const VIEWS = { overview: viewOverview, safety: viewSafety, comfort: viewComfort, green: viewGreen, smart: viewSmart };
+  const VIEWS = { overview: viewOverview, safety: viewSafety, comfort: viewComfort, green: viewGreen, smart: viewSmart, map: function () { return HV.roomMap.panel(); } };
 
   UI.renderPanel = function (keepScroll) {
     if (!panelBody) return;
@@ -543,6 +543,7 @@
 
   UI.afterRender = function () {
     const C = HV.themes.comfort;
+    if (current === 'map') return HV.roomMap.update();
     UI.drawCharts();
     if (current === 'comfort') {
       const sl = document.getElementById('timeSlider');
@@ -598,6 +599,8 @@
         '<button class="btn" onclick="HV.themes.safety.run(\'call\')">呼叫</button>' +
         '<button class="btn" onclick="HV.themes.safety.run(null)">复位</button></div>';
       h += '<div class="dock-group"><button class="btn ' + (HV.layers.cut ? 'on' : '') + '" onclick="HV.ui.toggleLayer(\'cut\')">剖切观察</button></div>';
+    } else if (current === 'map') {
+      h += timeGroup() + '<div class="dock-group"><button class="btn" onclick="HV.roomMap.frame()">回到俯视</button></div>';
     } else if (current === 'comfort') {
       h += timeGroup();
       h += '<div class="dock-group">' +
@@ -664,17 +667,25 @@
 
   /* ---------------- 切换主题 ---------------- */
   UI.setTheme = function (name) {
+    if (current === 'map' && name === 'map') return HV.roomMap.frame();
+    const beforeMap = name === 'map' ? { ...HV.layers } : null;
+    const restore = current === 'map' ? HV.roomMap.leave() : null;
     current = name;
     document.querySelectorAll('.rail-btn[data-theme]').forEach(function (b) {
       b.classList.toggle('active', b.dataset.theme === name);
     });
     HV.themes.activate(name);
+    if (beforeMap) HV.roomMap.enter(beforeMap);
+    if (restore) {
+      Object.assign(HV.layers, restore);
+      HV.applyLayers();
+    }
     UI.renderPanel();
     UI.buildDock();
     UI.setThemeLabel(name);
   };
   UI.setThemeLabel = function (name) {
-    const map = { overview: '项目概览', safety: '安全耐久', comfort: '舒适健康', green: '绿色低碳', smart: '智慧人居' };
+    const map = { overview: '项目概览', safety: '安全耐久', comfort: '舒适健康', green: '绿色低碳', smart: '智慧人居', map: '楼层分布' };
     const p = document.getElementById('panel');
     if (p) p.classList.remove('hide');
     HV.ui.toast('已切换至「' + map[name] + '」');
@@ -699,7 +710,6 @@
     const tour = document.getElementById('btnTour');
     if (tour) {
       tour.addEventListener('click', function () {
-        const on = !HV.layers.cut;
         HV.app.controls.autoRotate = !HV.app.controls.autoRotate;
         tour.classList.toggle('active', HV.app.controls.autoRotate);
         UI.toast(HV.app.controls.autoRotate ? '自动漫游已开启' : '自动漫游已关闭');
@@ -713,6 +723,7 @@
       if (e.key === '3') UI.setTheme('comfort');
       if (e.key === '4') UI.setTheme('green');
       if (e.key === '5') UI.setTheme('smart');
+      if (e.key === '6') UI.setTheme('map');
       if (e.key === 'Escape') HV.select(null);
     });
   };

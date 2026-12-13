@@ -9,6 +9,7 @@ const generated = inlineModels();
 const files = runtimeFiles();
 files.add('preview.png');
 files.add('README.md');
+files.add('CONTRIBUTING.md');
 for (const file of files) {
   if (!(file in generated)) fs.accessSync(path.join(ROOT, file));
 }
@@ -27,7 +28,7 @@ const guide = [
   '',
   '解压整个文件夹后，用 Edge 或 Chrome 双击打开 index.html，无需联网。',
   '也可将整个文件夹放到静态 HTTP 服务中，保留 models、src、lib 与 renders 的目录结构。',
-  '按 1–5 切换概览、安全、舒适、绿色、智慧，Esc 取消选择。',
+  '按 1–6 切换概览、安全、舒适、绿色、智慧、分布，Esc 取消选择。',
   '左键旋转，右键平移，滚轮缩放。底栏提供室内视点和图层开关。',
   '右上角实景图集收录 ' + photos + ' 张离线渲染图。',
   '源工程与开发工具另外提供。'

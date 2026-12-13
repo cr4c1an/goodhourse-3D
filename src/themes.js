@@ -75,6 +75,7 @@
       G.recompute();
       syncTimeInputs();
       UIsetVals();
+      if (TH.active === 'map') HV.roomMap.update();
       if (!C.playing) TH.renderCharts();
     },
     setTempSeries: function () {
@@ -822,6 +823,7 @@
       vals.temp2 = C.temp.toFixed(1);
       vals.hum2 = Math.round(C.hum);
       vals.co2v = Math.round(C.co2);
+      if (TH.active === 'smart') vals.pm = HV.roomData.averagePM(C, S.ac);
     }
     if (TH.active === 'green') {
       vals.pv = G.gen.toFixed(1) + '<i>kWh</i>';
@@ -913,6 +915,7 @@
     S.light = dev.light; S.ac = dev.ac; S.curtain = dev.curtain; S.arm = dev.arm;
     if (S.arm) closeForArm();
     applySmart();
+    refreshComfort(); C.setTempSeries();
     HV.ui.renderPanel(true);
     HV.ui.buildDock();
     HV.ui.toast('场景已切换：' + S.sceneName);
@@ -944,10 +947,12 @@
   };
 
   TH.activate = function (name) {
+    const last = TH.active;
     TH.active = name;
     const app = A();
     if (HV.select) HV.select(null);
-    if (SAFE.scene || G.rainOn || C.winOpen || HV.layers.cut) {
+    const sameEnvironment = (name === 'map' && last === 'comfort') || (last === 'map' && name === 'comfort');
+    if (!sameEnvironment && (SAFE.scene || G.rainOn || C.winOpen || HV.layers.cut)) {
       TH.resetVisuals();
       if (HV.ui && HV.ui.buildDock) HV.ui.buildDock();
     }
@@ -971,7 +976,7 @@
         app.airflow.hide();
       }
     }
-    if (name !== 'comfort' && name !== 'green') C.playing = false;
+    if (name !== 'comfort' && name !== 'green' && name !== 'map') C.playing = false;
     if (name !== 'green') { G.irrigating = false; if (G.sprinkler) G.sprinkler.visible = false; }
     if (name === 'green') {
       applyGreen();
@@ -1001,6 +1006,7 @@
       app.evac.hide();
       if (SAFE.evacPerson && SAFE.scene !== 'fire') SAFE.evacPerson.root.visible = false;
     }
+    refreshComfort();
     UIsetVals();
   };
 
@@ -1238,9 +1244,9 @@
     TH._fireLabel.on = true;
     TH._roomLabels.forEach(function (l) {
       l.check = function () {
-        if (!HV.layers.labels) return false;
+        if (TH.active === 'map' || !HV.layers.labels) return false;
         if (!(HV.layers.cut || !HV.layers.f2)) return false;
-        return l.floor === 1 || HV.layers.f2;
+        return l.floor === (HV.layers.f2 ? 2 : 1);
       };
     });
   };

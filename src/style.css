@@ -285,3 +285,23 @@ input[type=range]::-webkit-slider-thumb{
   border:1px solid rgba(255,90,82,.5);color:#ffd9d6;font-size:11px;line-height:1.6;
   font-family:Consolas,Monaco,monospace;white-space:pre-wrap;
 }
+
+/* 楼层分布 */
+.map-choice{display:flex;gap:6px;margin:12px 0}
+.map-choice .btn{flex:1;justify-content:center;padding:0 6px}
+.map-key{margin:17px 0 7px;color:#c6d1d5;font-size:11px}
+.map-key span,.map-range b{float:right;color:var(--muted);font-weight:400}
+.map-scale{height:7px;margin:7px 0 4px;border-radius:5px}
+.map-row{display:grid;grid-template-columns:52px 1fr 90px;align-items:center;gap:10px;height:33px;font-size:12px}
+.map-row b{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+.map-row div,.map-row i{display:block;background:#ffffff18;height:5px;border-radius:6px}
+#mapSummary{padding:10px 12px;margin:10px 0 12px;border-radius:8px;background:#ffffff0d;color:var(--gold-2);font-size:12px}
+.map-range{font-size:12px}
+.lbl.room.map-tag{background:rgba(12,19,25,.92);color:#dce6ed;letter-spacing:0;border-radius:8px;padding:5px 9px;border-left:3px solid var(--tint);font-size:11px;gap:8px}
+.map-tag b{color:#fff;font-size:12px;font-weight:600}
+.brand{padding:7px 13px 7px 8px;border-radius:14px;background:rgba(17,22,27,.87);top:12px;left:18px}
+.brand-txt p,.rail-btn,.hint b,.sec-h h3,.kpi span,.dock-label{color:#b7c1cc}
+.hint{background:var(--panel);border-radius:8px;padding:6px 9px;color:#bcc4cb}
+.rail-btn.active{color:#20180a}
+@media(max-height:690px){.rail{top:76px;gap:3px}.rail-btn{height:45px}}
+@media(max-width:1500px){.hint{display:none}}

@@ -314,6 +314,7 @@
 
     if (HV.themes && HV.themes.update) HV.themes.update(dt);
 
+    camera.updateMatrixWorld();
     updateLabels();
 
     renderer.render(scene, camera);
