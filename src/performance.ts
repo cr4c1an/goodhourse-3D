@@ -29,7 +29,7 @@
   });
 
   const perf = HV.perf = {
-    mode, aa: '', configure, resize, frame, render, moving: false, scale: 1,
+    mode, aa: '', configure, resize, frame, render, prepare, moving: false, scale: 1,
     shadowPasses: 0, shadowSize: 0, invalidate, calls: 0, fps: 0, p95: 0
   };
   let q, renderer, post, ratio = 0, lastMove = -1000;
@@ -154,6 +154,18 @@
       pending = false;
       perf.shadowPasses++;
     }
+  }
+
+  function prepare(scene, camera, roots) {
+    // r147 的 compile 遍历所有后代，仅传入需要预热的子树，并沿用主场景的灯光配置。
+    const subset = new T.Scene();
+    subset.fog = scene.fog;
+    subset.environment = scene.environment;
+    scene.traverseVisible(o => { if (o.isLight) subset.children.push(o); });
+    subset.children.push(...roots);
+    if (post) renderer.setRenderTarget(post.target);
+    renderer.compile(subset, camera);
+    if (post) renderer.setRenderTarget(null);
   }
 
   function render(scene, camera) {

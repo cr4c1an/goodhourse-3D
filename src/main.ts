@@ -1,5 +1,12 @@
+import { smartHome } from './smart-home';
+import { inspector } from './inspector';
+import { tour } from './tour';
+import { shell } from './section';
+import { photovoltaic } from './photovoltaic';
+import { pump } from './service';
+
 /* ============================================================
-   main.js  —  场景、相机、光照、交互
+   main.ts  —  场景、相机、光照、交互
    ============================================================ */
 export function start() {
   const T = THREE;
@@ -123,27 +130,6 @@ export function start() {
 
   /* ---------------- 人物 ---------------- */
   const people = [];
-  (function () {
-    const p1 = HV.createPerson({ h: 1.74, shirt: 0xdcd7cc, pants: 0x39414c, style: 'idle', female: false });
-    p1.place(-0.6, 0, 0.75, -Math.PI * 0.75);
-    p1.root.position.y = 0;
-    scene.add(p1.root);
-    people.push(p1);
-
-    const p2 = HV.createPerson({ h: 1.64, shirt: 0xb9c6cd, pants: 0x6a5f55, female: true, style: 'idle' });
-    p2.place(3.6, 3.6, 3.9, Math.PI * 0.8);
-    scene.add(p2.root);
-    people.push(p2);
-
-    const p3 = HV.createPerson({ h: 1.79, shirt: 0x6f8494, pants: 0x2c323b, style: 'walk' });
-    p3.place(3.2, -0.45, 8.2, 0);
-    scene.add(p3.root);
-    people.push(p3);
-    // 前庭散步：只在前院步道两侧来回走（原来终点 z=3.4 在门内，人会穿过关闭的门站在门口）
-    p3.walkTo([[3.4, -0.45, 9.6], [0.8, -0.45, 10.2], [-1.8, -0.45, 9.4], [-3.4, -0.45, 10.4]], 0.95, function () {
-      p3.setPose('idle');
-    });
-  })();
 
   /* ---------------- 特效 ---------------- */
   const fire = HV.fxSys.Fire(scene);
@@ -169,7 +155,7 @@ export function start() {
     const w = window.innerWidth, h = window.innerHeight;
     for (let i = 0; i < labels.length; i++) {
       const L = labels[i];
-      const show = L.on && (!L.check || L.check()) && _v.copy(L.pos).project(camera).z <= 1;
+      const show = L.on && !HV.inspector.clipped(L.pos) && (!L.check || L.check()) && _v.copy(L.pos).project(camera).z <= 1;
       if (L.shown !== show) {
         L.shown = show;
         L.el.style.opacity = show ? 1 : 0;
@@ -197,7 +183,7 @@ export function start() {
     house.root.traverseVisible(function (o) {
       if (o.isMesh && o.userData.comp) targets.push(o);
     });
-    const hit = ray.intersectObjects(targets, false)[0];
+    const hit = ray.intersectObjects(targets, false).find(h => !HV.inspector?.clipped(h.point));
     return hit && { obj: hit.object, data: hit.object.userData.comp, point: hit.point };
   };
   function pick(ev) {
@@ -230,7 +216,9 @@ export function start() {
     if (downXY && (Math.abs(e.clientX - downXY[0]) > 5 || Math.abs(e.clientY - downXY[1]) > 5)) return;
     const hit = pick(e);
     if (hit) {
-      HV.select(hit.obj, hit.data);
+      if (hit.data.callButton) HV.themes.call(hit.data);
+      else if (hit.data.onPress) hit.data.onPress();
+      else HV.select(hit.obj, hit.data);
     } else {
       HV.select(null);
     }
@@ -238,10 +226,10 @@ export function start() {
 
   /* ---------------- 相机动画 ---------------- */
   let camTween = null;
-  HV.flyTo = function (pos, target, dur, fov) {
+  HV.flyTo = function (pos, target, dur, fov, complete) {
     HV.walk.exit();
     camTween = {
-      t: 0, dur: dur || 1.15,
+      complete, t: 0, dur: dur || 1.15,
       p0: camera.position.clone(), p1: new T.Vector3().fromArray(pos),
       t0: controls.target.clone(), t1: new T.Vector3().fromArray(target),
       f0: camera.fov, f1: fov || 38
@@ -262,8 +250,8 @@ export function start() {
     // ---- 室内 ----
     dining: { p: [-1.42, 1.52, -0.42], t: [-4.45, 0.98, -3.35], fov: 64 },
     kitchen: { p: [2.95, 1.50, -1.78], t: [4.72, 1.16, -4.30], fov: 70 },
-    bed1: { p: [2.06, 1.50, 4.16], t: [5.12, 0.98, 2.18], fov: 68 },
-    bath1: { p: [2.58, 1.44, -1.22], t: [5.28, 1.06, 0.28], fov: 74 },
+    bed1: { p: [2.87, 1.50, 4.16], t: [5.12, 0.98, 2.18], fov: 68 },
+    bath1: { p: [2.84, 1.50, -.83], t: [5.28, 1.06, 0.28], fov: 74 },
     study: { p: [-2.70, 5.12, -0.28], t: [-4.95, 4.66, -3.30], fov: 66 },
     master: { p: [1.98, 5.12, 2.62], t: [5.15, 4.58, 1.05], fov: 68 },
     bath2: { p: [2.78, 5.18, -0.98], t: [4.95, 4.52, -3.60], fov: 80 },
@@ -287,14 +275,38 @@ export function start() {
     house.groups.gF1.visible = true;
     HV.ui.clearHiddenSelection();
     labelLayer.style.display = L.labels ? 'block' : 'none';
-    // 二层的场景人物随「二层」图层显隐（演练人物另行控制）
-    people.forEach(function (p) { if (!p.isDrill && p.root.position.y > 3) p.root.visible = L.f2; });
   };
 
   /* ---------------- 循环 ---------------- */
   const clock = new T.Clock();
   let fpsAcc = 0, fpsN = 0;
   const fpsEl = document.getElementById('fps');
+
+  let hudTime = 0;
+  // 渲染独立于场景推进，回归可通过同一个入口以固定步长重放。
+  HV.advance = function (dt: number) {
+    HV.guide.tick(dt);
+    if (HV.guide.frozen) return;
+    HV.inspector.access.frame(dt);
+    HV.spatial.update(dt);
+    HV.themes.update(dt);
+    HV.residents.update(dt);
+    HV.hub.update(dt);
+
+    fire.update(dt);
+    rain.update(dt);
+    airflow.update(dt);
+    flows.update(dt);
+    evac.update(dt);
+
+    hudTime += dt;
+    if (hudTime >= .15) {
+      hudTime = 0;
+      HV.inspector.update();
+      HV.pump.update();
+      document.getElementById('clock').textContent = HV.ui.fmtHour(HV.sim.state.hour);
+    }
+  };
 
   function tick() {
     requestAnimationFrame(tick);
@@ -307,23 +319,17 @@ export function start() {
       controls.target.lerpVectors(camTween.t0, camTween.t1, k);
       camera.fov = camTween.f0 + (camTween.f1 - camTween.f0) * k;
       camera.updateProjectionMatrix();
-      if (k >= 1) camTween = null;
+      if (k >= 1) {
+        const done = camTween.complete;
+        camTween = null;
+        done?.();
+      }
     }
 
     HV.walk.update(dt);
     controls.update();
 
-    // 人物
-    for (let i = 0; i < people.length; i++) people[i].update(dt);
-
-    fire.update(dt);
-    rain.update(dt);
-    airflow.update(dt);
-    flows.update(dt);
-    evac.update(dt);
-
-    if (HV.themes && HV.themes.update) HV.themes.update(dt);
-
+    HV.advance(dt);
     for (const p of people) HV.updateFeet(p);
     HV.lighting.frame();
     camera.updateMatrixWorld();
@@ -348,15 +354,6 @@ export function start() {
     HV.perf.resize();
   });
 
-  /* ---------------- 时钟 ---------------- */
-  function tickClock() {
-    const d = new Date();
-    const s = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
-    const el = document.getElementById('clock');
-    if (el) el.textContent = s;
-  }
-  tickClock(); setInterval(tickClock, 20000);
-
   /* ---------------- 导出 ---------------- */
   HV.app = {
     scene: scene, camera: camera, renderer: renderer, controls: controls,
@@ -369,21 +366,36 @@ export function start() {
   // 住宅和场地并行载入。只在模型、材质与主题都准备好后才开始交互。
   const loading = document.getElementById('loading');
   document.getElementById('loadBar').style.width = '30%';
-  HV.ready = Promise.all([house.ready, HV.loadSite()]).then(async function ([, site]) {
+  const bake = new URLSearchParams(location.search).has('bake');
+  HV.ready = Promise.all([house.ready, HV.loadSite(), !bake && HV.residents.load()]).then(async function ([, site]) {
+    HV.site = site;
     HV.placeTrees(site);
     HV.curateHouse();
+    HV.spatial.init(house);
+    if (bake) return;
+    HV.buildContactShadows();
+    HV.residents.init();
+    HV.pump = pump();
     HV.gradeMaterials(house.root);
     HV.gradeMaterials(site);
     site.traverse(o => { o.matrixAutoUpdate = false; });
     scene.matrixAutoUpdate = false;
     await HV.lighting.bind(house);
     HV.lighting.init();
+    const building = shell();
+    HV.pv = photovoltaic(building);
     HV.themes.init();
+    HV.hub = smartHome();
     HV.batches = HV.batchHouse(house);
     HV.walk = HV.createWalk(function () { camTween = null; clearHover(); });
     HV.ui.init();
+    HV.inspector = inspector(building);
+    HV.guide = tour();
     HV.applyLayers();
     tick();
+    // 地下剖面平时完全不可见，装载时先编译透明水体等材质。
+    const { underground, sprinkler } = HV.themes.green;
+    HV.perf.prepare(scene, camera, [underground.pit, underground.tank, sprinkler, rain.lines]);
     document.getElementById('loadBar').style.width = '100%';
     loading.classList.add('done');
     setTimeout(function () { loading.style.display = 'none'; }, 800);

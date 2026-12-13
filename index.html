@@ -156,12 +156,14 @@ window.addEventListener('error', function (e) {
 
   <!-- 顶部右侧状态 -->
   <div class="topbar">
+    <button class="chip" id="guideButton">▶　家庭的一天</button>
+    <button class="chip" id="toolsButton">建筑工具</button>
     <button class="chip g-entry" id="btnGalleryTop" title="建筑摄影实景图集（13 张 Cycles 渲染）">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3.2L9 6h6l1.8 2.5H20V19H4z"/><circle cx="12" cy="13.2" r="3.1"/></svg>
       实景图集 <b>13</b>
     </button>
     <div class="chip live"><i class="pulse"></i> 数字孪生 · 模拟中</div>
-    <div class="chip" id="clock">--:--</div>
+    <div class="chip" id="clock" title="模拟时间">--:--</div>
     <select class="chip" id="quality" aria-label="画质（切换后重载）" title="切换画质后会重新加载场景">
       <option value="auto">自动画质</option>
       <option value="low">流畅</option>
@@ -200,7 +202,7 @@ window.addEventListener('error', function (e) {
       <span>分布</span>
     </button>
     <div class="rail-sep"></div>
-    <button class="rail-btn tool" id="btnWalk" title="WASD 移动，左键拖动转头，Q 降 E 升，Shift 加速，Esc 退出" aria-pressed="false">
+    <button class="rail-btn tool" id="btnWalk" title="WASD 步行，左拖转头，R 开关门，F 飞行，Esc 退出" aria-pressed="false">
       <svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="2"/><path d="m6 13 2-4 4-1 4 5 3 1m-7-6-2 7 4 2 1 5m-5-7-2 4-4 2"/></svg>
       <span>行走</span>
     </button>
@@ -220,15 +222,34 @@ window.addEventListener('error', function (e) {
     <div class="panel-inner" id="panelBody"></div>
   </aside>
 
+  <aside id="lab" class="panel" hidden></aside>
+  <section id="guideMenu" hidden>
+    <div class="lab-row"><h2 class="p-title">家庭的一天</h2><button class="p-close" id="guideClose" aria-label="关闭目录">×</button></div>
+    <div id="chapterList"></div>
+    <div class="lab-row"><button class="btn on" id="allChapters">▶　连续播放</button><small>8 段 · 约 3 分钟 · 空格暂停</small></div>
+  </section>
+  <section id="guidePlayer" hidden>
+    <div class="lab-row"><b id="chapterName"></b><button class="p-close" id="endGuide" aria-label="退出导览并恢复">×</button></div>
+    <p id="chapterText"></p>
+    <div class="lab-row"><button class="btn sm" id="prevChapter">上一段</button><button class="btn on sm" id="playChapter">暂停</button>
+      <button class="btn sm" id="restartChapter">重置</button><button class="btn sm" id="nextChapter">下一段</button></div>
+    <span id="chapterProgress"></span>
+  </section>
+  <button id="showUI" class="chip">显示界面 H</button>
+
   <!-- 底部控制坞 -->
   <div class="dock" id="dock"></div>
 
+  <div class="walk-bar" id="walkMode" hidden>
+    <b id="walkName"></b><button id="switchMode" class="btn"></button><button class="btn" id="useDoor">最近的门 R</button>
+  </div>
+
   <!-- 左下提示 -->
   <div class="hint">
-    <span class="orbit-help"><b>WASD</b> 行走</span>
+    <span class="orbit-help"><b>WASD</b> 行走　<b>H</b> 净屏</span>
     <span class="walk-help"><b>WASD</b> 移动　<b>左拖</b> 转头　<b>Esc</b> 退出</span>
     <span class="orbit-help wide">左拖旋转　右拖平移　滚轮缩放</span>
-    <span class="walk-help wide">Q 降 E 升　Shift 加速</span>
+    <span class="walk-help wide">F 飞行　R 开门</span>
   </div>
 
   <!-- 场景提示 toast -->
@@ -288,6 +309,7 @@ if (location.protocol === 'file:') {
   document.write('<script src="models/house_inline.js"><\/script><script src="models/site_inline.js"><\/script>');
 }
 </script>
+<script src="models/people.js"></script>
 <script src="models/lightmap.js"></script>
 <script src="build/viewer.js"></script>
 </body>

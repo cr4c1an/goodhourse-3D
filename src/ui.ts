@@ -1,10 +1,10 @@
 /* ============================================================
-   ui.js  —  界面、图表、选择与提示
+   ui.ts  —  界面、图表、选择与提示
    ============================================================ */
 (function () {
   const T = THREE;
   const HV = (window.HV = window.HV || {});
-  const UI = (HV.ui = {});
+  const UI: Record<string, any> = (HV.ui = {});
 
   const panelBody = document.getElementById('panelBody');
   const dock = document.getElementById('dock');
@@ -276,6 +276,12 @@
     bal: '<svg viewBox="0 0 24 24"><path d="M4 12h16M6 12v8M18 12v8M4 20h16"/><path d="M8 12V6M16 12V6"/></svg>'
   };
 
+  function floorArea(...keys: string[]) {
+    return keys.reduce((total, id) => {
+      const { x0, x1, z0, z1 } = HV.ROOMS[id];
+      return total + (x1 - x0) * (z1 - z0);
+    }, 0).toFixed(1);
+  }
   function viewOverview() {
     const h = [];
     h.push(head('PROJECT OVERVIEW', '现代简约住宅', '两层独栋住宅，以简洁体块、浅米白涂料与灰色石材构成现代简约的立面语言。'));
@@ -287,13 +293,13 @@
     h.push('<div class="sec"><div class="sec-h"><h3>空间构成</h3><span class="val">12.0 × 9.0 m</span></div>');
     h.push(roomList([
       { icon: ICON.sofa, n: '一层 · 客厅 / 餐厅', s: '开敞式布局，南向落地玻璃', a: '47.8' },
-      { icon: ICON.cook, n: '一层 · 厨房', s: 'L 型操作台，直通餐厅', a: '12.4' },
-      { icon: ICON.bed, n: '一层 · 卧室', s: '适老卧室，临近卫生间', a: '15.6' },
-      { icon: ICON.bath, n: '一层 · 卫生间', s: '干湿分离，无障碍设计', a: '8.1' },
-      { icon: ICON.desk, n: '二层 · 书房 / 次卧', s: '北向书房，南向次卧', a: '27.0' },
-      { icon: ICON.bed, n: '二层 · 主卧套房', s: '独立卫浴 + 南向阳台', a: '32.8' },
+      { icon: ICON.cook, n: '一层 · 厨房', s: 'L 型操作台，直通餐厅', a: floorArea('KITCHEN') },
+      { icon: ICON.bed, n: '一层 · 卧室', s: '适老卧室，临近卫生间', a: floorArea('BEDROOM1') },
+      { icon: ICON.bath, n: '一层 · 卫生间', s: '干湿分离，无障碍设计', a: floorArea('BATH1') },
+      { icon: ICON.desk, n: '二层 · 书房 / 次卧', s: '北向书房，南向次卧', a: floorArea('STUDY', 'BEDROOM2') },
+      { icon: ICON.bed, n: '二层 · 主卧套房', s: '独立卫浴 + 南向阳台', a: floorArea('MASTER', 'BATH2') },
       { icon: ICON.stairs, n: '二层 · 客厅上空', s: '通高 7.0m，视线通透', a: '12.6' },
-      { icon: ICON.bal, n: '二层 · 阳台', s: '玻璃栏板，进深 1.2m', a: '5.0' }
+      { icon: ICON.bal, n: '二层 · 阳台', s: '玻璃栏板，南向露台', a: floorArea('TERRACE') }
     ]));
     h.push('</div>');
 
@@ -330,47 +336,70 @@
       '<div><div style="font-size:10.5px;color:#cfd6dd">' + name + '</div><div style="font-size:9px;color:var(--dim)">' + sub + '</div></div></div>';
   }
 
+  const selectStyle = 'background:#1b2126;color:#dfe6ec;border:1px solid #333c44;border-radius:8px;padding:5px 8px;font-size:12px';
+  function choice(label, items, value, action, id = '') {
+    return '<label style="display:inline-flex;align-items:center;gap:5px;font-size:11px">' + (id ? '' : label) +
+      '<select aria-label="' + label + '" style="' + selectStyle + '" onchange="' + action + '" ' + id + '>' +
+      items.map(([key, title]) => '<option value="' + key + '"' + (key === value ? ' selected' : '') + '>' + title + '</option>').join('') +
+      '</select></label>';
+  }
+  function rows(items) {
+    return '<div class="chart-box" style="padding:8px 12px;font-size:11px;line-height:2">' +
+      items.map(([name, key, color]) => '<div style="display:flex;justify-content:space-between;gap:8px">' +
+        '<span style="color:' + (color || 'var(--dim)') + '">' + name + '</span>' +
+        '<span class="mono" data-v="' + key + '">—</span></div>').join('') + '</div>';
+  }
+  function adjust(label, key, min, max, step, unit, factor = 1) {
+    const value = HV.sim.state.devices[key] * factor;
+    return '<label class="slider-wrap" style="display:block;margin:6px 0;font-size:11px">' + label +
+      ' <b data-reading="' + key + '">' + Math.round(value) + '</b>' + unit + '<input type="range" data-setting="' + key +
+      '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + value + '" data-factor="' + factor +
+      '" oninput="HV.themes.smart.set(this.dataset.setting, Number(this.value)/Number(this.dataset.factor))"></label>';
+  }
+
   function viewSafety() {
     const S = HV.themes.safety;
     const h = [];
-    h.push(head('SAFETY & DURABILITY', '安全耐久', '构件状态实时映射，一键触发火灾 / 燃气 / 故障演练，动态推演疏散路径。'));
+    h.push(head('SAFETY & DURABILITY', '安全耐久', '课堂演练。路线、报警和服务台回执均为模拟，未连接真实设备或外部服务。'));
     h.push('<div class="kpis">' +
-      '<div class="kpi"><b data-v="onl">12</b><span>在线设备</span></div>' +
-      '<div class="kpi"><b data-v="risk">0</b><span>异常点位</span></div>' +
-      '<div class="kpi"><b data-v="evac">48<i>s</i></b><span>疏散用时</span></div></div>');
+      '<div class="kpi"><b data-v="onl">—</b><span>监测点位</span></div>' +
+      '<div class="kpi"><b data-v="risk">—</b><span>异常点位</span></div>' +
+      '<div class="kpi"><b data-v="evac">—</b><span data-v="evacLabel">预计用时</span></div></div>');
+
+    const rooms = [['auto', '当前住户'], ['ENTRY', '玄关'],
+      ...HV.roomData.zones.map(z => [z.id, z.label])];
+    h.push('<div class="sec"><div class="sec-h"><h3>疏散演练</h3></div><div class="btns">' +
+      choice('起火点', [['KITCHEN', '厨房'], ['LIVING', '客厅']], S.source, 'HV.themes.safety.source=this.value') +
+      choice('起点', rooms, S.startRoom, 'HV.themes.safety.startRoom=this.value') +
+      '<button class="btn ' + (S.scene === 'fire' ? 'danger on' : '') + '" onclick="HV.themes.safety.run(\'fire\')">' +
+      (S.scene === 'fire' ? '重新演练' : '火灾疏散') + '</button></div></div>');
+    h.push('<div class="sec"><div class="sec-h"><h3>一键呼叫</h3><span class="val" data-v="callStatus"></span></div>' +
+      '<div class="btns">' + S.calls.map(({ data }, i) => '<button class="btn" onclick="HV.themes.call(' + i + ')">' +
+        data.loc + ' · ' + data.id + '</button>').join('') +
+      '<button class="btn" onclick="HV.hub.toggleSound();HV.ui.renderPanel(true)">' + (HV.hub.sound ? '关闭提示音' : '开启提示音') + '</button>' +
+      (S.scene === 'call' ? '<button class="btn" onclick="HV.hub.showDesk()">物业终端</button><button class="btn on" onclick="HV.themes.safety.acknowledge()">模拟应答</button>' : '') +
+      '</div></div>');
+    h.push('<div class="sec"><div class="sec-h"><h3>演练记录</h3><span class="val" data-v="drill"></span></div>' +
+      '<div class="log" id="logBox">' + (S.log.length ? S.log.map(function (l) {
+        return '<div class="log-item ' + l.k + '"><span class="t">' + l.t + '</span><span class="m">' + l.m + '</span></div>';
+      }).join('') : '<div class="log-item"><span class="t">--:--</span><span class="m">等待演练指令</span></div>') +
+      '</div><div class="btns" style="margin-top:8px">' +
+      '<button class="btn" onclick="HV.themes.safety.run(\'gas\')">燃气泄漏</button>' +
+      '<button class="btn" onclick="HV.themes.safety.run(\'fault\')">设备故障</button>' +
+      '<button class="btn" onclick="HV.themes.safety.run(\'fall\')">跌倒监测</button>' +
+      (S.scene ? '<button class="btn" onclick="HV.themes.safety.run(null)">结束演练</button>' : '') +
+      '</div></div>');
 
     h.push('<div class="sec"><div class="sec-h"><h3>构件状态</h3><span class="val">点击定位</span></div><div class="list">');
     HV.house.comps.forEach(function (c, i) {
       const d = c.data;
       const st = d.status || 'ok';
       h.push('<div class="row" onclick="HV.ui.focusComp(' + i + ')">' +
-        '<div class="ico" style="color:' + (st === 'bad' ? 'var(--bad)' : st === 'warn' ? 'var(--warn)' : 'var(--ok)') + '">' + iconFor(d.type) + '</div>' +
+        '<div class="ico">' + iconFor(d.type) + '</div>' +
         '<div class="tt"><b>' + d.name + '</b><small>' + (d.loc || '') + '</small></div>' +
-        '<span class="st ' + st + '">' + STATUS[st] + '</span></div>');
+        '<span id="compState' + i + '" class="st ' + st + '">' + STATUS[st] + '</span></div>');
     });
     h.push('</div></div>');
-
-    h.push('<div class="sec"><div class="sec-h"><h3>应急演练</h3><span class="val">' + (S.scene ? S.sceneName : '未启动') + '</span></div>' +
-      '<div class="btns">' +
-      '<button class="btn ' + (S.scene === 'fire' ? 'danger on' : '') + '" onclick="HV.themes.safety.run(\'fire\')">火灾疏散</button>' +
-      '<button class="btn ' + (S.scene === 'gas' ? 'danger on' : '') + '" onclick="HV.themes.safety.run(\'gas\')">燃气泄漏</button>' +
-      '<button class="btn ' + (S.scene === 'fault' ? 'danger on' : '') + '" onclick="HV.themes.safety.run(\'fault\')">设备故障</button>' +
-      '<button class="btn ' + (S.scene === 'fall' ? 'danger on' : '') + '" onclick="HV.themes.safety.run(\'fall\')">跌倒监测</button>' +
-      '<button class="btn" onclick="HV.themes.safety.run(\'call\')">一键呼叫</button>' +
-      (S.scene ? '<button class="btn" onclick="HV.themes.safety.run(null)">结束演练</button>' : '') +
-      '</div></div>');
-
-    h.push('<div class="sec"><div class="sec-h"><h3>处置过程</h3><span class="val">实时</span></div>' +
-      '<div class="log" id="logBox">' + (S.log.length ? S.log.map(function (l) {
-        return '<div class="log-item ' + l.k + '"><span class="t">' + l.t + '</span><span class="m">' + l.m + '</span></div>';
-      }).join('') : '<div class="log-item"><span class="t">--:--</span><span class="m" style="color:var(--dim)">等待演练指令…</span></div>') +
-      '</div></div>');
-
-    h.push('<div class="sec"><div class="sec-h"><h3>状态图例</h3></div>' +
-      '<div class="legend"><span><i style="background:#4ecf87"></i>正常</span>' +
-      '<span><i style="background:#ffb547"></i>预警</span>' +
-      '<span><i style="background:#ff5a52"></i>故障 / 报警</span>' +
-      '<span><i style="background:#53f0a5"></i>疏散路径</span></div></div>');
     return h.join('');
   }
 
@@ -413,102 +442,103 @@
       '</div>');
 
     h.push('<div class="sec"><div class="sec-h"><h3>通风与遮阳</h3></div>' +
-      toggleRow('窗扇开启', '形成南北穿堂风，换气次数 6.2 次/h', 'win', C.winOpen) +
-      toggleRow('木格栅遮阳', '夏季遮挡 42% 直射得热', 'shade', C.shade) +
+      toggleRow('窗扇开启', '模拟换气次数 <b data-v="ach"></b> 次/h', 'win', C.winOpen) +
+      adjust('窗扇开度', 'opening', 10, 100, 10, '%', 100) +
+      toggleRow('电动遮阳', '演示参数 · 降低 42% 直射得热', 'shade', C.shade) +
       toggleRow('气流可视化', '蓝色粒子表示空气流动路径', 'flow', C.flowOn) +
       '</div>');
 
     h.push('<div class="sec"><div class="sec-h"><h3>室内热环境（24h）</h3><span class="val">℃</span></div>' +
       '<div class="chart-box"><canvas class="chart" data-h="76" id="cTemp"></canvas></div></div>');
 
-    h.push('<div class="sec"><div class="sec-h"><h3>性能指标</h3></div>' +
-      '<div class="chart-box" style="padding:10px 12px;font-size:11px;line-height:2">' +
-      '<div style="display:flex;justify-content:space-between"><span style="color:var(--dim)">窗墙面积比</span><span>0.38</span></div>' +
-      '<div style="display:flex;justify-content:space-between"><span style="color:var(--dim)">外窗传热系数</span><span>1.8 W/(㎡·K)</span></div>' +
-      '<div style="display:flex;justify-content:space-between"><span style="color:var(--dim)">隔声性能</span><span>35 dB</span></div>' +
-      '<div style="display:flex;justify-content:space-between"><span style="color:var(--dim)">可开启面积比</span><span>32%</span></div>' +
-      '</div></div>');
+    h.push('<p class="p-desc">室温由室外温度、采光、住户、空调和开窗状态估算。曲线中当前时刻之后为预测值。</p>');
     return h.join('');
   }
 
   function viewGreen() {
     const G = HV.themes.green;
     const h = [];
-    h.push(head('GREEN & LOW CARBON', '绿色低碳', '光伏发电、雨水回收与能耗监测联动，展示资源与能量的流动路径。'));
+    h.push(head('GREEN & LOW CARBON', '绿色低碳', '拖动时间轴或播放一天。开关从操作时刻生效，回拨后修改将覆盖之后的操作。'));
     h.push('<div class="kpis">' +
-      '<div class="kpi"><b data-v="pv">18.6<i>kWh</i></b><span>今日发电</span></div>' +
-      '<div class="kpi"><b data-v="water">0.42<i>t</i></b><span>雨水回用</span></div>' +
-      '<div class="kpi"><b data-v="co2">12.4<i>kg</i></b><span>减碳量</span></div></div>');
-    h.push('<div class="chart-box" style="padding:8px 12px;font-size:11px;display:flex;justify-content:space-between">' +
-      '<span style="color:var(--dim)">当前光伏功率 <b class="mono" data-v="pvNow">0.00</b> kW</span>' +
-      '<span style="color:var(--dim)">雨水箱 <b class="mono" data-v="tankPct">62</b>%</span></div>');
-
-    h.push('<div class="sec"><div class="sec-h"><h3>系统开关</h3></div>' +
-      toggleRow('屋顶光伏', '15 块 550W 组件，装机 8.25kWp', 'pv', G.pvOn) +
-      toggleRow('降雨 / 雨水回收', '雨天光伏出力约 25%；雨水存入 3m³ 水箱，雨停后用于灌溉', 'rain', G.rainOn) +
-      toggleRow('节能运行', '空调 26℃ 用电 −18%，照明 −10%，待机 −50%', 'eco', G.eco) +
+      '<div class="kpi"><b data-v="pv">—</b><span>今日发电</span></div>' +
+      '<div class="kpi"><b data-v="water">—</b><span>雨水回用</span></div>' +
+      '<div class="kpi"><b data-v="co2">—</b><span>等效减碳估算</span></div></div>');
+    h.push('<div class="btns" style="margin-top:8px">' + camBtn('逆变器与储能', 'storage') + camBtn('雨水管线', 'harvest') + '</div>');
+    h.push('<div class="sec"><div class="sec-h"><h3>实时电力流向</h3><span class="val">模拟值</span></div>' +
+      rows([
+        ['光伏发电 · kW', 'pvNow', '#ffcc4d'], ['阵列直射采样占比', 'pvClear'], ['家庭负荷', 'load', '#39e6b4'],
+        ['储能功率', 'battery', '#cc8aff'], ['储能余量', 'soc'], ['电网交换', 'grid', '#ff855c'],
+        ['累计购电 / 售电', 'trade']
+      ]) +
+      toggleRow('屋顶光伏', '8.25 kWp · 效率 80% · 按倾角与屋面遮挡估算', 'pv', G.pvOn) +
+      toggleRow('储能调度', '优先自用，余电充电后上网 · 单向效率 95%', 'battery', G.batteryOn) +
+      toggleRow('节能运行', '放宽空调温控区间至 20–26℃，降低待机功耗', 'eco', G.eco) +
       '</div>');
 
-    h.push('<div class="sec"><div class="sec-h"><h3>发用电曲线（24h）</h3><span class="val">kW</span></div>' +
+    h.push('<div class="sec"><div class="sec-h"><h3>雨水收集与回用</h3><span class="val" data-v="pump"></span></div>' +
+      rows([['蓄水池存量', 'tank', '#60bcff'], ['累计收集 / 溢流', 'harvest']]) +
+      toggleRow('降雨', '100 ㎡ 汇水面 · 收集率 80% · 雨天光伏出力约 25%', 'rain', G.rainOn) +
+      adjust('降雨强度', 'rainRate', 5, 30, 5, ' mm/h') +
+      toggleRow('花园灌溉', '雨停后取水 0.75 m³/h，保留 30% 底水', 'irrigate', G.irrigation) +
+      toggleRow('地下剖面', '剖开草坪和池壁，观察地下蓄水量', 'tank', G.tankCut) +
+      '</div>');
+
+    h.push('<div class="sec"><div class="sec-h"><h3>发电与用电 · 全天</h3><span class="val">kW</span></div>' +
       '<div class="chart-box"><canvas class="chart" data-h="80" id="cEnergy"></canvas>' +
       '<div class="legend" style="margin-top:6px;font-size:9.5px"><span><i style="background:#d2ab6c"></i>光伏发电</span><span><i style="background:#57d0c0"></i>家庭用电</span></div></div></div>');
-
-    h.push('<div class="sec"><div class="sec-h"><h3>能耗构成</h3><span class="val" data-v="useDay">今日 14.2 kWh</span></div>' +
+    h.push('<div class="sec"><div class="sec-h"><h3>累计用电</h3><span class="val" data-v="useDay"></span></div>' +
       '<div class="chart-box"><canvas class="chart" data-h="58" id="cUse"></canvas>' +
-      '<div class="legend" style="margin-top:5px;font-size:9px;gap:8px"><span>空调</span><span>照明</span><span>厨电</span><span>热水</span><span>其他</span></div></div></div>');
-
-    h.push('<div class="sec"><div class="sec-h"><h3>围护结构</h3></div>' +
-      '<div class="chart-box" style="padding:10px 12px;font-size:11px;line-height:2">' +
-      '<div style="display:flex;justify-content:space-between"><span style="color:var(--dim)">外墙保温</span><span>60mm 岩棉 + 涂料</span></div>' +
-      '<div style="display:flex;justify-content:space-between"><span style="color:var(--dim)">屋面保温</span><span>80mm XPS</span></div>' +
-      '<div style="display:flex;justify-content:space-between"><span style="color:var(--dim)">玻璃配置</span><span>Low-E 中空 6+12A+6</span></div>' +
-      '<div style="display:flex;justify-content:space-between"><span style="color:var(--dim)">年节电量</span><span>约 3,240 kWh</span></div>' +
-      '</div></div>');
+      '<div class="legend" style="margin-top:5px;font-size:9px;gap:8px"><span>空调</span><span>照明</span><span>厨电</span><span>热水</span><span>其他</span></div></div></div>' +
+      '<p class="p-desc">从零点累计，初始电量 4 kWh、水量 1.86 m³。虚线右侧为预测值。减碳按发电量乘以假设因子 0.5703 kg/kWh 估算。</p>');
     return h.join('');
   }
 
   function viewSmart() {
     const S = HV.themes.smart;
     const h = [];
-    h.push(head('SMART LIVING', '智慧人居', '切换生活场景，观察设备联动和室内环境的模拟变化。'));
+    h.push(head('SMART LIVING', '智慧人居', '住户按作息移动。播放时间轴，观察人员经过走廊或进入房间时的灯光变化。'));
     h.push('<div class="kpis">' +
-      '<div class="kpi"><b data-v="dev">9<i>/9</i></b><span>在线设备</span></div>' +
-      '<div class="kpi"><b data-v="scene">' + (S.sceneName || '日常') + '</b><span>当前场景</span></div>' +
-      '<div class="kpi"><b data-v="sync">100<i>%</i></b><span>同步率</span></div></div>');
-
+      '<div class="kpi"><b data-v="dev">—</b><span>正常点位</span></div>' +
+      '<div class="kpi"><b data-v="scene">—</b><span>当前场景</span></div>' +
+      '<div class="kpi"><b data-v="lit">—</b><span>点亮回路</span></div></div>');
     h.push('<div class="sec"><div class="sec-h"><h3>场景模式</h3></div><div class="btns">' +
-      ['home|回家', 'away|离家', 'movie|影音', 'sleep|睡眠', 'guest|会客'].map(function (s) {
-        const k = s.split('|');
-        return '<button class="btn ' + (S.cur === k[0] ? 'on' : '') + '" onclick="HV.themes.smart.scene(\'' + k[0] + '\')">' + k[1] + '</button>';
-      }).join('') + '</div></div>');
-
-    h.push('<div class="sec"><div class="sec-h"><h3>设备控制</h3><span class="val">' + (S.sceneName || '手动') + '</span></div>' +
-      toggleRow('智能照明', '12 路调光回路，色温 2700–5000K', 'light', S.light) +
-      toggleRow('空调新风', '夏季制冷 26℃ / 冬季制热 20℃ · 新风 60m³/h', 'ac', S.ac) +
-      toggleRow('电动窗帘', '日照联动，自动调节开度', 'curtain', S.curtain) +
-      toggleRow('安防布防', '门窗磁 + 红外 + 摄像头', 'arm', S.arm) +
+      sceneButtons() + '</div></div>');
+    h.push('<div class="sec"><div class="sec-h"><h3>感应照明</h3><span class="val">在家 <b data-v="people"></b> 人</span></div>' +
+      '<p class="p-desc" data-v="occupied"></p><p class="p-desc" data-v="lamps"></p>' +
+      toggleRow('照明总开关', '关闭后所有常规回路熄灭', 'light', S.light) +
+      toggleRow('人来灯亮', '日常模式按房间人数及采光调光，关闭后手动控制', 'auto', S.autoLight) +
+      adjust('亮度上限', 'brightness', 0, 100, 5, '%', 100) +
+      adjust('色温', 'kelvin', 2700, 5000, 100, ' K') +
       '</div>');
-
+    h.push('<div class="sec"><div class="sec-h"><h3>设备控制</h3></div>' +
+      toggleRow('空调新风', '控制温度与换气率', 'ac', S.ac) +
+      toggleRow('打开窗帘', '与舒适健康面板的遮阳同步', 'curtain', S.curtain) +
+      toggleRow('安防布防', '布防时自动关闭外窗', 'arm', S.arm) + '</div>');
     h.push('<div class="sec"><div class="sec-h"><h3>环境感知</h3><span class="val">模拟数据</span></div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">' +
-      mini('温度', 'temp2', '24.6', '°C') + mini('湿度', 'hum2', '52', '%') +
-      mini('CO₂', 'co2v', '620', 'ppm') + mini('PM2.5 均值', 'pm', '—', 'μg/m³') +
-      '</div></div>');
-
-    h.push('<div class="sec"><div class="sec-h"><h3>设备健康度</h3></div><div class="list">' +
-      ['智能门锁 · 电量 86%', '烟感 5 只 · 心跳正常', '光伏逆变器 · 运行中', '新风机组 · 滤网 72%'].map(function (t) {
-        return '<div class="row" style="cursor:default"><div class="ico" style="color:var(--ok)"><svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg></div><div class="tt"><b style="font-weight:400">' + t + '</b></div></div>';
-      }).join('') + '</div></div>');
+      mini('温度', 'temp2', '—', '°C') + mini('湿度', 'hum2', '—', '%') +
+      mini('CO₂', 'co2v', '—', 'ppm') + mini('PM2.5 均值', 'pm', '—', 'μg/m³') +
+      '</div></div>' + rows([['光伏逆变器', 'inverter'], ['空调新风', 'airState']]));
+    h.push('<div class="sec"><div class="sec-h"><h3>联动终端</h3></div><div class="btns">' +
+      '<button class="btn" onclick="HV.hub.locate(\'hub\')">家庭网关</button>' +
+      '<button class="btn" onclick="HV.hub.locate(\'living\')">客厅感应</button>' +
+      '<button class="btn" onclick="HV.hub.locate(\'bed1\')">卧室开关</button>' +
+      '<button class="btn" onclick="HV.inspector.open(\'service\')">灌溉泵运维</button></div></div>');
     return h.join('');
   }
 
+  function sceneButtons() {
+    return Object.entries(HV.themes.smart.sceneNamesRaw).map(([key, label]) => '<button data-scene="' + key + '" class="btn ' +
+      (HV.themes.smart.cur === key ? 'on' : '') + '" onclick="HV.themes.smart.scene(\'' + key + '\')">' + label + '</button>').join('');
+  }
   function mini(name, key, val, unit) {
     return '<div class="kpi" style="padding:7px 9px"><b style="font-size:14px"><span data-v="' + key + '">' + val + '</span><i>' + unit + '</i></b><span>' + name + '</span></div>';
   }
 
   function toggleRow(label, sub, key, on) {
     return '<div class="toggle"><div class="lb">' + label + '<small>' + sub + '</small></div>' +
-      '<div class="sw ' + (on ? 'on' : '') + '" onclick="HV.themes.toggle(\'' + key + '\')"></div></div>';
+      '<button aria-label="' + label + '" role="switch" aria-checked="' + on + '" data-switch="' + key + '" class="sw ' +
+      (on ? 'on' : '') + '" onclick="HV.themes.toggle(\'' + key + '\')"></button></div>';
   }
 
   const VIEWS = { overview: viewOverview, safety: viewSafety, comfort: viewComfort, green: viewGreen, smart: viewSmart, map: function () { return HV.roomMap.panel(); } };
@@ -535,7 +565,7 @@
       if (ce) lineChart(ce, [
         { data: sr.pv, color: '#d2ab6c' },
         { data: sr.load, color: '#57d0c0', fill: false, width: 1.4 }
-      ], { marker: C.hour / 23 });
+      ], { marker: C.hour / 23.75 });
       const cu = document.getElementById('cUse');
       if (cu) barChart(cu, G.breakdown(), ['#d2ab6c', '#e6c98f', '#57d0c0', '#8fb7c9', '#6d7883']);
     }
@@ -546,10 +576,10 @@
     if (current === 'map') return HV.roomMap.update();
     UI.drawCharts();
     if (current === 'comfort') {
-      const sl = document.getElementById('timeSlider');
+      const sl = document.getElementById('timeSlider') as HTMLInputElement;
       if (sl) {
         sl.value = C.hour;
-        sl.oninput = function () { C.playing = false; C.setHour(parseFloat(sl.value)); };
+        sl.oninput = function () { seekFrom(sl); };
       }
     }
     if (HV.themes && HV.themes.UIsetVals && HV.house) HV.themes.UIsetVals();
@@ -566,9 +596,43 @@
   function seasonBtns() {
     const cur = HV.themes.comfort.season;
     return ['winter', 'equinox', 'summer'].map(function (k) {
-      return '<button class="btn ' + (cur === k ? 'on' : '') + '" onclick="HV.themes.setSeason(\'' + k + '\')">' + HV.themes.SEASONS[k].name + '</button>';
+      return '<button data-season="' + k + '" class="btn ' + (cur === k ? 'on' : '') + '" onclick="HV.themes.setSeason(\'' + k + '\')">' + HV.themes.SEASONS[k].name + '</button>';
     }).join('');
   }
+
+  UI.syncControls = function () {
+    const devices = HV.sim.state.devices;
+    for (const el of document.querySelectorAll<HTMLElement>('[data-switch]')) {
+      const on = HV.themes.checked(el.dataset.switch);
+      el.classList.toggle('on', on);
+      if (el.getAttribute('role') === 'switch') el.setAttribute('aria-checked', String(on));
+    }
+    for (const el of document.querySelectorAll<HTMLElement>('[data-scene]')) {
+      el.classList.toggle('on', el.dataset.scene === devices.cur);
+    }
+    for (const el of document.querySelectorAll<HTMLElement>('[data-season]')) {
+      el.classList.toggle('on', el.dataset.season === devices.season);
+    }
+    for (const el of document.querySelectorAll<HTMLInputElement>('[data-setting]')) {
+      const key = el.dataset.setting;
+      el.value = String(Math.round(devices[key] * Number(el.dataset.factor)));
+      document.querySelector('[data-reading="' + key + '"]').textContent = el.value;
+    }
+    const bindings = { dockSeason: devices.season, dockWeather: Number(devices.rainOn), dockSpeed: HV.sim.state.speed };
+    for (const key in bindings) {
+      const el = document.getElementById(key) as HTMLSelectElement;
+      if (el) el.value = bindings[key];
+    }
+    if (current === 'map') {
+      for (const el of document.querySelectorAll<HTMLElement>('[data-map]')) {
+        const k = el.dataset.map;
+        if (['win', 'shade', 'ac'].includes(k)) el.classList.toggle('on', HV.themes.checked(k));
+      }
+      const map = document.getElementById('mapValues');
+      if (map) delete map.dataset.minute;
+      HV.roomMap.update();
+    }
+  };
 
   /* ---------------- 底部控制坞 ---------------- */
   UI.buildDock = function () {
@@ -600,58 +664,59 @@
         '<button class="btn" onclick="HV.themes.safety.run(null)">复位</button></div>';
       h += '<div class="dock-group"><button class="btn ' + (HV.layers.cut ? 'on' : '') + '" onclick="HV.ui.toggleLayer(\'cut\')">剖切观察</button></div>';
     } else if (current === 'map') {
-      h += timeGroup() + '<div class="dock-group"><button class="btn" onclick="HV.roomMap.frame()">回到俯视</button></div>';
+      h += '<div class="dock-group"><button class="btn" onclick="HV.roomMap.frame()">回到俯视</button></div>';
     } else if (current === 'comfort') {
-      h += timeGroup();
       h += '<div class="dock-group">' +
-        '<button class="btn ' + (HV.themes.comfort.winOpen ? 'on' : '') + '" onclick="HV.themes.toggle(\'win\')">开窗</button>' +
-        '<button class="btn ' + (HV.themes.comfort.shade ? 'on' : '') + '" onclick="HV.themes.toggle(\'shade\')">遮阳</button>' +
-        '<button class="btn ' + (HV.themes.comfort.flowOn ? 'on' : '') + '" onclick="HV.themes.toggle(\'flow\')">气流</button></div>';
+        '<button data-switch="win" class="btn ' + (HV.themes.comfort.winOpen ? 'on' : '') + '" onclick="HV.themes.toggle(\'win\')">开窗</button>' +
+        '<button data-switch="shade" class="btn ' + (HV.themes.comfort.shade ? 'on' : '') + '" onclick="HV.themes.toggle(\'shade\')">遮阳</button>' +
+        '<button data-switch="flow" class="btn ' + (HV.themes.comfort.flowOn ? 'on' : '') + '" onclick="HV.themes.toggle(\'flow\')">气流</button></div>';
     } else if (current === 'green') {
-      h += timeGroup();
       h += '<div class="dock-group"><span class="dock-label">系统</span>' +
-        '<button class="btn ' + (HV.themes.green.pvOn ? 'on' : '') + '" onclick="HV.themes.toggle(\'pv\')">光伏</button>' +
-        '<button class="btn ' + (HV.themes.green.rainOn ? 'on' : '') + '" onclick="HV.themes.toggle(\'rain\')">雨水</button>' +
-        '<button class="btn ' + (HV.themes.green.eco ? 'on' : '') + '" onclick="HV.themes.toggle(\'eco\')">节能</button></div>';
-      h += '<div class="dock-group"><span class="mono" style="font-size:11px;color:#f0d3a1">今日发电 <b data-v="pv2">18.6</b> kWh</span></div>';
+        '<button data-switch="pv" class="btn ' + (HV.themes.green.pvOn ? 'on' : '') + '" onclick="HV.themes.toggle(\'pv\')">光伏</button>' +
+        '<button data-switch="rain" class="btn ' + (HV.themes.green.rainOn ? 'on' : '') + '" onclick="HV.themes.toggle(\'rain\')">雨水</button>' +
+        '<button data-switch="eco" class="btn ' + (HV.themes.green.eco ? 'on' : '') + '" onclick="HV.themes.toggle(\'eco\')">节能</button></div>';
     } else if (current === 'smart') {
-      h += '<div class="dock-group"><span class="dock-label">场景</span>' +
-        '<button class="btn ' + (HV.themes.smart.cur === 'home' ? 'on' : '') + '" onclick="HV.themes.smart.scene(\'home\')">回家</button>' +
-        '<button class="btn ' + (HV.themes.smart.cur === 'away' ? 'on' : '') + '" onclick="HV.themes.smart.scene(\'away\')">离家</button>' +
-        '<button class="btn ' + (HV.themes.smart.cur === 'movie' ? 'on' : '') + '" onclick="HV.themes.smart.scene(\'movie\')">影音</button>' +
-        '<button class="btn ' + (HV.themes.smart.cur === 'sleep' ? 'on' : '') + '" onclick="HV.themes.smart.scene(\'sleep\')">睡眠</button>' +
-        '<button class="btn ' + (HV.themes.smart.cur === 'guest' ? 'on' : '') + '" onclick="HV.themes.smart.scene(\'guest\')">会客</button></div>';
+      h += '<div class="dock-group">' + sceneButtons() + '</div>';
     }
+    h += timeGroup();
     dock.innerHTML = h;
-    const sel = document.getElementById('dockRoom');
+    const sel = document.getElementById('dockRoom') as HTMLSelectElement;
     if (sel) sel.onchange = function () {
       if (sel.value) HV.goCam(sel.value);
       sel.selectedIndex = 0;
       sel.blur();
     };
-    const dt = document.getElementById('dockTime');
+    const dt = document.getElementById('dockTime') as HTMLInputElement;
     if (dt) {
-      dt.oninput = function () {
-        HV.themes.comfort.playing = false;
-        HV.themes.comfort.setHour(parseFloat(dt.value));
-        const tx = document.getElementById('dockTimeTxt');
-        if (tx) tx.textContent = fmtHour(HV.themes.comfort.hour);
-      };
+      dt.oninput = function () { seekFrom(dt); };
     }
-  };
+  }
+  function seekFrom(input: HTMLInputElement) {
+    const hour = input.valueAsNumber;
+    const c = HV.themes.comfort;
+    if (c.playing) c.playing = false;
+    c.setHour(hour);
+  }
   function timeGroup() {
     const C = HV.themes.comfort;
-    return '<div class="dock-group"><span class="dock-label">季节</span>' + seasonBtns() + '</div>' +
-      '<div class="dock-group"><span class="dock-label">时间</span>' +
-      '<button class="btn ' + (C.playing ? 'on' : '') + '" onclick="HV.themes.playDay()" title="播放一天">' + (C.playing ? '❚❚' : '▶') + '</button>' +
-      '<input type="range" min="5" max="21" step="0.1" value="' + C.hour + '" id="dockTime" style="width:150px;margin:0 6px">' +
-      '<span class="mono" id="dockTimeTxt" style="font-size:11px;color:#cfd6dd;width:42px">' + fmtHour(C.hour) + '</span></div>';
+    const select = (id, label, items, value, action) => choice(label, items, value, action, 'id="' + id + '"');
+    const seasons = Object.entries(HV.themes.SEASONS).map(([key, value]: [string, any]) => [key, value.name]);
+    return '<div class="dock-group">' +
+      select('dockSeason', '季节', seasons, C.season, 'HV.themes.setSeason(this.value)') +
+      select('dockWeather', '天气', [[0, '晴天'], [1, '雨天']], Number(HV.themes.green.rainOn),
+        "HV.themes.smart.set('rainOn',this.value==='1')") +
+      '<button class="btn ' + (C.playing ? 'on' : '') + '" id="dockPlay" onclick="HV.themes.playDay()" title="播放或暂停">' + (C.playing ? '❚❚' : '▶') + '</button>' +
+      '<input type="range" aria-label="模拟时间" min="5" max="21" step="0.01" value="' + C.hour + '" id="dockTime" style="width:120px;margin:0 4px">' +
+      '<span class="mono" id="dockTimeTxt" style="font-size:11px;color:#cfd6dd;width:42px">' + fmtHour(C.hour) + '</span>' +
+      select('dockSpeed', '播放速度', [.1, .25, .5, 1, 2, 4].map(x => [x, x + '×']), C.speed,
+        'HV.themes.comfort.speed=Number(this.value)') +
+      '<button class="btn" onclick="HV.themes.resetVisuals()" title="清除设备操作并恢复初始时间">重置一天</button></div>';
   }
   function camBtn(label, key) {
     return '<button class="btn" onclick="HV.goCam(\'' + key + '\')">' + label + '</button>';
   }
   function fmtHour(h) {
-    const hh = Math.floor(h), mm = Math.round((h - hh) * 60);
+    const minutes = Math.round(h * 60), hh = Math.floor(minutes / 60), mm = minutes % 60;
     return ('0' + hh).slice(-2) + ':' + ('0' + mm).slice(-2);
   }
   UI.fmtHour = fmtHour;
@@ -670,17 +735,19 @@
   };
 
   /* ---------------- 切换主题 ---------------- */
-  UI.setTheme = function (name) {
+  UI.setTheme = function (name, mapOrigin = null) {
+    if (name === 'map') HV.inspector?.close(false);
     if (current === 'map' && name === 'map') return HV.roomMap.frame();
+    if (name === 'map' && HV.themes.safety.scene) HV.themes.safety.reset();
     const beforeMap = name === 'map' ? { ...HV.layers } : null;
     const restore = current === 'map' ? HV.roomMap.leave() : null;
     current = name;
-    document.getElementById('btnWalk').disabled = name === 'map';
-    document.querySelectorAll('.rail-btn[data-theme]').forEach(function (b) {
+    document.querySelector<HTMLButtonElement>('#btnWalk').disabled = name === 'map';
+    document.querySelectorAll<HTMLElement>('.rail-btn[data-theme]').forEach(function (b) {
       b.classList.toggle('active', b.dataset.theme === name);
     });
     HV.themes.activate(name);
-    if (beforeMap) HV.roomMap.enter(beforeMap);
+    if (beforeMap) HV.roomMap.enter(beforeMap, mapOrigin);
     if (restore) {
       Object.assign(HV.layers, restore);
       HV.applyLayers();
@@ -698,18 +765,16 @@
 
   /* ---------------- 数值刷新 ---------------- */
   UI.setVals = function (obj) {
-    for (const k in obj) {
-      const els = panelBody.querySelectorAll('[data-v="' + k + '"]');
-      for (let i = 0; i < els.length; i++) els[i].innerHTML = obj[k];
-      const d2 = document.querySelectorAll('[data-v="' + k + '"]');
-      for (let i = 0; i < d2.length; i++) if (!panelBody.contains(d2[i])) d2[i].innerHTML = obj[k];
+    for (const el of document.querySelectorAll<HTMLElement>('[data-v]')) {
+      const value = obj[el.dataset.v];
+      if (value !== undefined && el.innerHTML !== String(value)) el.innerHTML = value;
     }
   };
 
   /* ---------------- 初始化 ---------------- */
   UI.init = function () {
     ensureHi();
-    document.querySelectorAll('.rail-btn[data-theme]').forEach(function (b) {
+    document.querySelectorAll<HTMLElement>('.rail-btn[data-theme]').forEach(function (b) {
       b.addEventListener('click', function () { UI.setTheme(b.dataset.theme); });
     });
     const tour = document.getElementById('btnTour');
@@ -724,6 +789,9 @@
     UI.buildDock();
     UI.renderPanel();
     document.addEventListener('keydown', function (e) {
+      if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
+      if ((e.target as HTMLElement).matches('input,textarea,select') || document.getElementById('gallery').classList.contains('open')) return;
+      if (/^[1-6]$/.test(e.key)) HV.inspector?.close();
       if (e.key === '1') UI.setTheme('overview');
       if (e.key === '2') UI.setTheme('safety');
       if (e.key === '3') UI.setTheme('comfort');

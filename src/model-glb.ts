@@ -265,7 +265,7 @@
           type: 'furniture', name: f.name, status: 'ok',
           fn: f.room + ' · ' + (f.note || f.collection) +
             '（' + f.w.toFixed(2) + '×' + f.d.toFixed(2) + '×' + f.h.toFixed(2) + ' m）',
-          maint: '家具资产：' + f.collection + '；编号 ' + f.id + '；源文件 src/furniture.js',
+          maint: '家具资产：' + f.collection + '；编号 ' + f.id,
           loc: f.room
         };
         o.userData.comp = data;

@@ -1,5 +1,5 @@
 /* ============================================================
-   effects.js  —  粒子与流线特效
+   effects.ts  —  粒子与流线特效
    ============================================================ */
 (function () {
   const T = THREE;
@@ -303,7 +303,11 @@
     let on = false;
     return {
       lines: lines,
-      set: function (v) { on = v; lines.visible = v; },
+      set: function (v, rate = 15) {
+        on = v;
+        lines.visible = v;
+        geo.setDrawRange(0, Math.round(n * Math.min(1, rate / 30)) * 2);
+      },
       update: function (dt) {
         if (!on) return;
         const p = geo.attributes.position.array;
@@ -330,17 +334,16 @@
     const root = new T.Group();
     scene.add(root);
     root.visible = false;
-    let curves = [], points = null, geo = null, mats = [], data = [];
+    let curves = [], points = null, geo = null, data = [];
     const COUNT = 46;
+    let activeRoutes, strength = 1;
 
     function build(list) {
-      // 清理
-      if (points) { root.remove(points); points.geometry.dispose(); }
+      clear(root);
       curves = list.map(function (c) {
         return new T.CatmullRomCurve3(c.map(function (p) { return new T.Vector3(p[0], p[1], p[2]); }));
       });
       // 路径虚线（低透明度）
-      root.children.slice().forEach(function (o) { if (o.isLine) root.remove(o); });
       curves.forEach(function (c) {
         const g = new T.BufferGeometry().setFromPoints(c.getPoints(60));
         const l = new T.Line(g, new T.LineBasicMaterial({ color: 0x63d6f7, transparent: true, opacity: 0.12, depthWrite: false }));
@@ -373,9 +376,11 @@
     const v = new T.Vector3();
     return {
       root: root,
-      set: function (list) {
+      set: function (list, opening = 1) {
         if (!list) { root.visible = false; return; }
-        build(list);
+        if (activeRoutes !== list) build(list);
+        activeRoutes = list;
+        strength = opening;
         root.visible = true;
       },
       hide: function () { root.visible = false; },
@@ -384,7 +389,7 @@
         const p = geo.attributes.position.array;
         for (let i = 0; i < data.length; i++) {
           const d = data[i];
-          d.t += dt * 0.16 * d.s;
+          d.t += dt * .16 * d.s * strength;
           if (d.t > 1) d.t -= 1;
           curves[d.c].getPointAt(d.t, v);
           p[i * 3] = v.x; p[i * 3 + 1] = v.y; p[i * 3 + 2] = v.z;
@@ -397,6 +402,22 @@
   /* ===========================================================
      能量流（管线流光）
      =========================================================== */
+  // 管线与疏散带按实际分段插值。平滑样条会越过直角管件、墙角和楼梯平台。
+  function polyline(pts) {
+    const path = new T.CurvePath();
+    const points = pts.map(p => new T.Vector3(...p));
+    for (let i = 1; i < points.length; i++) {
+      if (!points[i - 1].equals(points[i])) path.add(new T.LineCurve3(points[i - 1], points[i]));
+    }
+    return path;
+  }
+  function clear(root) {
+    for (const obj of root.children) {
+      obj.geometry.dispose();
+      obj.material.dispose();
+    }
+    root.clear();
+  }
   function FlowLines(scene) {
     const root = new T.Group();
     scene.add(root);
@@ -406,13 +427,11 @@
     const PER = 18;
 
     function build(list) {
-      while (root.children.length) root.remove(root.children[0]);
+      clear(root);
       items = list;
-      curves = list.map(function (it) {
-        return new T.CatmullRomCurve3(it.points.map(function (p) { return new T.Vector3(p[0], p[1], p[2]); }));
-      });
-      ts = list.map(function () { return Math.random(); });
-      speeds = list.map(function () { return 0.1 + Math.random() * 0.07; });
+      curves = list.map(it => polyline(it.points));
+      ts = list.map(() => 0);
+      speeds = list.map(() => 0);
 
       const n = list.length * PER;
       const pos = new Float32Array(n * 3);
@@ -422,10 +441,11 @@
 
       list.forEach(function (it, ci) {
         const c = curves[ci];
-        const lg = new T.BufferGeometry().setFromPoints(c.getPoints(50));
+        const lg = new T.BufferGeometry().setFromPoints(c.getPoints());
         const l = new T.Line(lg, new T.LineBasicMaterial({
-          color: it.color || 0x5be0c8, transparent: true, opacity: 0.16, depthWrite: false
+          color: it.color || 0x5be0c8, transparent: true, opacity: .35, depthWrite: false, depthTest: false
         }));
+        l.renderOrder = 10;
         root.add(l);
         const cc = new T.Color(it.color || 0x5be0c8);
         for (let k = 0; k < PER; k++) {
@@ -434,7 +454,7 @@
           const p = c.getPointAt(t);
           pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
           col[i * 3] = Math.min(1, cc.r * 1.3); col[i * 3 + 1] = Math.min(1, cc.g * 1.3); col[i * 3 + 2] = Math.min(1, cc.b * 1.3);
-          sz[i] = 0.3; al[i] = 0.95;
+          sz[i] = .25; al[i] = .95;
         }
       });
 
@@ -443,7 +463,9 @@
       geo.setAttribute('aColor', new T.BufferAttribute(col, 3));
       geo.setAttribute('aSize', new T.BufferAttribute(sz, 1));
       geo.setAttribute('aAlpha', new T.BufferAttribute(al, 1));
-      const p = new T.Points(geo, pointsMat(TEX_SOFT, true));
+      const p = new T.Points(geo, pointsMat(TEX_SOFT, false));
+      p.material.depthTest = false;
+      p.renderOrder = 12;
       p.frustumCulled = false;
       root.add(p);
       root.visible = true;
@@ -451,22 +473,34 @@
 
     return {
       root: root,
-      set: function (list) {
-        if (!list) { root.visible = false; return; }
-        build(list);
+      set: function (list, readings) {
+        if (list !== items) build(list);
+        root.visible = false;
+        items.forEach(({ key }, i) => {
+          const value = readings[key];
+          const active = Math.abs(value) > .001;
+          root.visible ||= active;
+          if (active !== root.children[i].visible) {
+            root.children[i].visible = active;
+            geo.attributes.aAlpha.array.fill(active ? .95 : 0, i * PER, (i + 1) * PER);
+            geo.attributes.aAlpha.needsUpdate = true;
+          }
+          speeds[i] = active ? .23 * value : 0;
+        });
       },
       hide: function () { root.visible = false; },
       update: function (dt) {
         if (!root.visible || !geo) return;
         const arr = geo.attributes.position.array;
         for (let ci = 0; ci < curves.length; ci++) {
+          if (speeds[ci] === 0) continue;
           const c = curves[ci];
           for (let k = 0; k < PER; k++) {
             const i = ci * PER + k;
-            c.getPointAt((k / PER + ts[ci]) % 1, v);
+            c.getPoint((k / PER + ts[ci]) % 1, v);
             arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z;
           }
-          ts[ci] = (ts[ci] + dt * speeds[ci]) % 1;
+          ts[ci] = (ts[ci] + dt * speeds[ci] + 1) % 1;
         }
         geo.attributes.position.needsUpdate = true;
       }
@@ -483,8 +517,8 @@
     let ribbon = null, chevrons = [], t = 0, curve = null;
 
     function build(pts) {
-      while (root.children.length) root.remove(root.children[0]);
-      curve = new T.CatmullRomCurve3(pts.map(function (p) { return new T.Vector3(p[0], p[1], p[2]); }));
+      clear(root);
+      curve = polyline(pts);
       const N = 220, HALF = 0.13;
       const posArr = new Float32Array((N + 1) * 2 * 3);
       const up = new T.Vector3(0, 1, 0);

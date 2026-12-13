@@ -8,5 +8,18 @@ interface Window {
   HV_GLB_B64: string;
   HVSiteData: string;
 }
-declare const HV: Window['HV'];
+// 通过入口装配的业务模块使用同一份接口。保留旧插件及浏览器验收脚本的扩展点。
+interface HousingRuntime {
+  [key: string]: any;
+  sim: Simulation & { loadScenario(id: string, continuous?: boolean): void; resetScenario(): void };
+  spatial: SpatialWorld;
+  inspector: ReturnType<typeof import('./inspector').inspector>;
+  guide: ReturnType<typeof import('./tour').tour>;
+  pump: ReturnType<typeof import('./service').pump>;
+  pv: ReturnType<typeof import('./photovoltaic').photovoltaic>;
+  advance(dt: number): void;
+  layers: { roof: boolean; cut: boolean; f2: boolean; labels: boolean };
+  flyTo(p: number[], target: number[], duration?: number, fov?: number, complete?: () => void): void;
+}
+declare const HV: HousingRuntime;
 declare const THREE: Window['THREE'];
