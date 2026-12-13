@@ -1,25 +1,35 @@
 # 协作与回归
 
-沿用现有 PR 的做法。在自己的 fork 上按一轮改动建分支，例如 `v24-dev`。提交标题用英文类型和中文摘要，例如 `fix: 剖切后仅拾取可见构件`。把工具整理、行为修复和新功能分成可单独审阅的提交。涉及操作变化时，在 README 对应版本下写明入口和复现步骤。
+沿用已有提交风格。在自己的 fork 按一轮改动建分支，例如 `v28-refactor`。英文类型后接中文摘要，例如 `fix: 剖切后仅拾取可见构件`。工具、行为修复、功能与验证分开提交。交互变动同步到 [验收说明](docs/v28-验收.md)。
 
-## 本地开发
+## 两个入口
 
-- 双击 `index.html` 可以检查离线入口。平时运行 `node tools/serve.js`，打开终端给出的地址。去掉 `?quality=preview` 恢复自动画质。按 P 查看真实帧时间，固定比例对照用 `node tools/bench.js high --fixed`。
-- 查看器使用原生脚本与 `window.HV`。在 `index.html` 中按依赖顺序注册脚本，`main.js` 最后装配场景。自动化脚本等 `HV.ready`，无需猜测加载耗时。
-- 运行时的几何来自 GLB。修改程序化建筑或家具后，先用 `export.html` 对应的工具试导出，再核对精修模型、节点名与语义表。修改贴图或布局时，确认双击与 HTTP 都能显示。
-- 程序化摆件、材质与场地各自使用固定的随机序列，新增装饰时沿用所在模块的 `rnd()`。回归会重复打开建模页，对照每个网格的包围盒。
-- 同楼层的不透明静态构件会合批。新增会移动、切换显隐或需要独立改材质的节点时，在 `src/batches.js` 的动态集合保留对应子树。控制台执行 `HV.batches.enable(false)` 可以对照原始绘制。
-- 添加会投影的动画时，几何变化期间调用 `HV.perf.invalidate()`。修改建筑或灯位后，按 README 第 31 节重烘光照图。保留板件名称、顶点顺序和第二套 UV 的对应关系。
-- 生成物与临时截图留在 `dist/`、`export/` 或 `docs/viewer/`。住宅及场地离线副本已随仓库提供，只在模型或语义变化时运行 `node tools/embed-assets.js`。不要手改 Base64。
+- 在 Windows 安装 Node.js 20+ 和本机 Edge。首次执行 `npm ci`。`npm run dev` 启动仅监听回环地址的预览。`npm run build` 更新打包脚本和成品。保存开发用的画面、诊断数据到 `docs/viewer/` 或 `export/`。
+- `src/viewer.ts` 装配住宅，`src/main.ts` 创建场景并发布 `HV.ready`。增加模块时使用 TypeScript 导入。浏览器插件与测试仍通过 `window.HV` 访问，新增公共接口在 `src/runtime.d.ts` 声明。`HV.advance(dt)` 与绘制分离，可直接推进演示，不要另建定时器。
+- `src/author.ts` 供 `export.html` 和程序化建模工具使用。模型网页以 `models/house_optimized.glb`、`models/house_meta.json` 为基础，运行时覆盖在 `src/spatial-world.ts`。只修改 `src/house.ts` 不会改变展示用 GLB。模型、语义修改后运行 `npm run embed` 更新双击用的副本。
+- 程序化摆件、材质与场地使用各自的固定随机序列。新增装饰沿用所在模块的 `rnd()`。需要移动、显隐或独立改材质的子树应排除在静态合批之外。`HV.batches.enable(false)` 可对照原始绘制。会影响太阳投影的变动调用 `HV.perf.invalidate()`。
+- `HV.sim.dispatch({ type: 'device', patch: { winOpen: true } })` 记录设备调整。模拟使用小时，住户作息使用分钟，帧循环使用秒。`HV.sim.seek(8.5)` 定位到早上八点半，`snapshot()` 和 `restore(saved)` 保存与恢复时间线。导览还需要分别恢复空间、主题和视角。
 
-## 提交前按改动范围检查
+## 按改动范围验证
 
-| 修改范围 | 检查办法 |
+| 场景 | 命令 |
 | --- | --- |
-| 运行资源与数据 | `node tools/check.js`，无需浏览器 |
-| 交互、加载或打包 | `npm test`，需要本机 Edge 和 playwright-core，安装方式见 README |
-| 家具或空间布局 | `node tools/qa-spatial.js` 预览建议与前后截图。决定采用后再加 `--apply` |
-| 建筑几何 | `node tools/export-glb.js export/house.glb building` 试导出，`node tools/verify-glb.js export/house.glb` 回读 |
-| 网页画面 | `node tools/shot-viewer.js` 将各机位截图写到 `docs/viewer/` |
+| 日常检查 | `npm run check`。单独改模拟可跑 `node tools/test-sim.cjs`，通行用 `node tools/test-space.cjs` |
+| 页面、交互、模型、交付 | `npm test`。使用 playwright-core 调本机 Edge，无需额外下载浏览器 |
+| 建模页面家具布局 | `node tools/qa-spatial.js` 预览报告和截图，采用建议时追加 `--apply` 更新覆盖表 |
+| 建筑几何 | 构建后用 `node tools/export-glb.js export/house.glb building` 试导出，再用 `node tools/verify-glb.js export/house.glb` 回读 |
+| 短时性能对照 | `npm run bench -- high --1080 --fixed` 采样概览、环绕和动态日照。去掉 `--fixed` 允许自适应 |
+| 演示验收 | `npm run bench:demo` 连续八段。保留 GPU、画布大小、帧数、均值、P95、最大帧间隔与超过 40 ms 的帧数 |
 
-开 PR 时可以附上改变了什么、怎样复现、哪些机位做过对照、哪些设备尚未验证。提交前查看 `git status`，排除无关文件和整文件换行变化。
+## 建筑与灯位变动后重烘
+
+日常修改 UI、时间线、设备参数无需 Blender。改变静态板件、位置、灯位或顶点顺序时，先让 `npm run bake:prepare` 通过本机 Edge 从准备好的展示场景提取 `export/shell.json`。提取过程跳过旧光照图绑定。使用 Blender 4.5 的 Cycles 烘焙，在仓库根目录运行以下命令。
+
+```powershell
+npm run bake:prepare
+blender -b --factory-startup -t 4 --python-exit-code 1 -P tools/bake-light.py -- --gpu --samples 64 --output export/lightmap.js
+```
+
+`--gpu` 使用可见的 CUDA 设备，CPU 烘焙去掉该参数。保留 `models/house_optimized.glb` 和 `models/house_meta.json` 供绑定检查。核对 `export/lightmap.png` 的三个通道后，复制 `export/lightmap.js` 至 `models/lightmap.js` 并运行 `npm test`。在「建筑工具 → 剖面」核对 UV2、环境遮蔽、天空漫反射和室内光。离线图与运行时匹配依赖相同的节点名与顶点顺序。
+
+提交前查看 `git status`，排除构建目录、临时截图、压缩包和无关换行变化。记录测试机器和未实测的目标设备。

@@ -1,0 +1,242 @@
+{
+  "before": {
+    "quality": "high",
+    "fixed": false,
+    "view": [
+      1920,
+      1080
+    ],
+    "demo": true,
+    "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x000046A3) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "report": {
+      "access": {
+        "n": 1624,
+        "seconds": 35.25,
+        "fps": 46.07,
+        "medianMs": 21.2,
+        "p95Ms": 27.9,
+        "slow40ms": 6,
+        "maxMs": 256.5,
+        "calls": 404,
+        "minWidth": 1728,
+        "maxWidth": 1920
+      },
+      "full": {
+        "n": 8316,
+        "seconds": 179.73,
+        "fps": 46.27,
+        "medianMs": 21,
+        "p95Ms": 28.6,
+        "slow40ms": 75,
+        "maxMs": 496.8,
+        "calls": 376,
+        "minWidth": 1382,
+        "maxWidth": 1920
+      },
+      "call": {
+        "n": 566,
+        "seconds": 14.64,
+        "fps": 38.67,
+        "medianMs": 24.4,
+        "p95Ms": 31.8,
+        "slow40ms": 11,
+        "maxMs": 302.7,
+        "calls": 198,
+        "minWidth": 1536,
+        "maxWidth": 1920
+      },
+      "daylight": {
+        "n": 1083,
+        "seconds": 22.73,
+        "fps": 47.64,
+        "medianMs": 20,
+        "p95Ms": 26.1,
+        "slow40ms": 13,
+        "maxMs": 352.3,
+        "calls": 301,
+        "minWidth": 1382,
+        "maxWidth": 1824
+      },
+      "energy": {
+        "n": 857,
+        "seconds": 20.17,
+        "fps": 42.5,
+        "medianMs": 22.7,
+        "p95Ms": 30.4,
+        "slow40ms": 9,
+        "maxMs": 126.5,
+        "calls": 736,
+        "minWidth": 1641,
+        "maxWidth": 1824
+      },
+      "water": {
+        "n": 670,
+        "seconds": 15.68,
+        "fps": 42.73,
+        "medianMs": 21.3,
+        "p95Ms": 35.4,
+        "slow40ms": 16,
+        "maxMs": 496.8,
+        "calls": 483,
+        "minWidth": 1536,
+        "maxWidth": 1920
+      },
+      "service": {
+        "n": 954,
+        "seconds": 16.03,
+        "fps": 59.5,
+        "medianMs": 16.7,
+        "p95Ms": 18.8,
+        "slow40ms": 1,
+        "maxMs": 77.6,
+        "calls": 214,
+        "minWidth": 1382,
+        "maxWidth": 1920
+      },
+      "lights": {
+        "n": 987,
+        "seconds": 22.05,
+        "fps": 44.76,
+        "medianMs": 22.1,
+        "p95Ms": 26.6,
+        "slow40ms": 5,
+        "maxMs": 87.1,
+        "calls": 225,
+        "minWidth": 1728,
+        "maxWidth": 1920
+      },
+      "fire": {
+        "n": 1575,
+        "seconds": 33.18,
+        "fps": 47.47,
+        "medianMs": 20.5,
+        "p95Ms": 26.6,
+        "slow40ms": 14,
+        "maxMs": 104.1,
+        "calls": 413,
+        "minWidth": 1728,
+        "maxWidth": 1920
+      }
+    }
+  },
+  "after": {
+    "quality": "high",
+    "fixed": false,
+    "view": [
+      1920,
+      1080
+    ],
+    "demo": true,
+    "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x000046A3) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "report": {
+      "access": {
+        "n": 1612,
+        "seconds": 35.24,
+        "fps": 45.75,
+        "medianMs": 21.2,
+        "p95Ms": 28.3,
+        "slow40ms": 5,
+        "maxMs": 267.2,
+        "calls": 404,
+        "minWidth": 1728,
+        "maxWidth": 1920
+      },
+      "full": {
+        "n": 8094,
+        "seconds": 178.8,
+        "fps": 45.27,
+        "medianMs": 21.4,
+        "p95Ms": 29.7,
+        "slow40ms": 84,
+        "maxMs": 275,
+        "calls": 376,
+        "minWidth": 1382,
+        "maxWidth": 1920
+      },
+      "call": {
+        "n": 571,
+        "seconds": 14.57,
+        "fps": 39.18,
+        "medianMs": 23.6,
+        "p95Ms": 33.7,
+        "slow40ms": 17,
+        "maxMs": 275,
+        "calls": 197,
+        "minWidth": 1536,
+        "maxWidth": 1920
+      },
+      "daylight": {
+        "n": 1082,
+        "seconds": 22.19,
+        "fps": 48.77,
+        "medianMs": 19.9,
+        "p95Ms": 26.5,
+        "slow40ms": 10,
+        "maxMs": 129.3,
+        "calls": 300,
+        "minWidth": 1382,
+        "maxWidth": 1824
+      },
+      "energy": {
+        "n": 853,
+        "seconds": 20.22,
+        "fps": 42.19,
+        "medianMs": 23,
+        "p95Ms": 30.9,
+        "slow40ms": 7,
+        "maxMs": 118.6,
+        "calls": 734,
+        "minWidth": 1641,
+        "maxWidth": 1824
+      },
+      "water": {
+        "n": 635,
+        "seconds": 15.27,
+        "fps": 41.57,
+        "medianMs": 22.6,
+        "p95Ms": 37.8,
+        "slow40ms": 23,
+        "maxMs": 122,
+        "calls": 482,
+        "minWidth": 1536,
+        "maxWidth": 1920
+      },
+      "service": {
+        "n": 931,
+        "seconds": 16.06,
+        "fps": 57.97,
+        "medianMs": 16.9,
+        "p95Ms": 20.9,
+        "slow40ms": 4,
+        "maxMs": 101,
+        "calls": 212,
+        "minWidth": 1382,
+        "maxWidth": 1920
+      },
+      "lights": {
+        "n": 924,
+        "seconds": 22.09,
+        "fps": 41.84,
+        "medianMs": 23.5,
+        "p95Ms": 29.4,
+        "slow40ms": 6,
+        "maxMs": 103.2,
+        "calls": 225,
+        "minWidth": 1728,
+        "maxWidth": 1920
+      },
+      "fire": {
+        "n": 1486,
+        "seconds": 33.17,
+        "fps": 44.8,
+        "medianMs": 21.8,
+        "p95Ms": 29.1,
+        "slow40ms": 12,
+        "maxMs": 101.7,
+        "calls": 413,
+        "minWidth": 1728,
+        "maxWidth": 1920
+      }
+    }
+  }
+}
