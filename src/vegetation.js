@@ -143,7 +143,10 @@
       alphaTest: 0.29, transparent: false, side: T.DoubleSide
     });
     farMat = crownMaterial();
-    proxyMat = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    proxyMat = new T.MeshBasicMaterial({
+      map: LEAF_TEX, alphaTest: leafMat.alphaTest, side: T.DoubleSide,
+      colorWrite: false, depthWrite: false
+    });
     barkMat = new T.MeshStandardMaterial({
       map: BARK_TEX, color: 0xa99782, roughness: 0.94, metalness: 0
     });
@@ -192,21 +195,24 @@
     mid.name = 'VEG_MID';
     const far = new T.InstancedMesh(new T.PlaneGeometry(1, 1), farMat, tips.length);
     far.name = 'VEG_FAR';
-    const proxy = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), proxyMat, tips.length);
+    // 固定太阳看到的叶片密度。相机换档或树移出屏幕时，仍由同一批叶片裁切投影。
+    const caster = HV.quality.detail >= 2 ? near : mid;
+    caster.castShadow = true;
+    const proxy = new T.InstancedMesh(caster.geometry, proxyMat, caster.count);
+    proxy.instanceMatrix = caster.instanceMatrix;
     proxy.name = 'VEG_SHADOW';
     proxy.castShadow = true;
     const bounds = new T.Box3();
     tips.forEach((tip, i) => {
       const p = tip.p, r = tip.r;
       far.setMatrixAt(i, m.makeScale(r * 2.55, r * 2.55, r * 2.55).setPosition(p));
-      proxy.setMatrixAt(i, m.makeScale(r * .92, r * .72, r * .92).setPosition(p));
       bounds.union(new T.Box3().setFromCenterAndSize(p, new T.Vector3().setScalar(2.8 * r + .6 * scale)));
     });
     for (const o of [mid, far, proxy]) {
       o.frustumCulled = false;
       group.add(o);
     }
-    group.lod = { levels: [near, mid, far], proxy, sphere: bounds.getBoundingSphere(new T.Sphere()), index: -2 };
+    group.lod = { levels: [near, mid, far], caster, proxy, sphere: bounds.getBoundingSphere(new T.Sphere()), index: -2 };
   }
 
   const clip = new T.Frustum(), vp = new T.Matrix4(), sphere = new T.Sphere();
@@ -219,8 +225,6 @@
     farMat.color.setScalar(.24 + .66 * HV.themes.comfort.dayFactor);
     for (const tree of HV.trees) {
       const lod = tree.lod;
-      // 投影不受观察者视锥影响，屏外树木也可在庭院中投影。
-      lod.proxy.visible = HV.app.renderer.shadowMap.needsUpdate;
       sphere.copy(lod.sphere).applyMatrix4(tree.matrixWorld);
       let level = -1;
       if (clip.intersectsSphere(sphere)) {
@@ -229,6 +233,8 @@
           d < far + (lod.index === 1 ? 1 : 0) ? 1 : 2;
         counts[level]++;
       }
+      // 显示的就是投影层时直接复用，只有刷新阴影且显示层不同时才提交代理。
+      lod.proxy.visible = HV.app.renderer.shadowMap.needsUpdate && lod.levels[level] !== lod.caster;
       if (level === lod.index) continue;
       lod.levels.forEach((o, i) => { o.visible = i === level; });
       lod.index = level;
