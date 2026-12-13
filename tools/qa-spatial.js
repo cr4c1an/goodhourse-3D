@@ -4,7 +4,7 @@
  * 用法： node tools/qa-spatial.js [--apply]  默认在 docs/spatial 中预览，加 --apply 才回写
  * 产出：
  *   docs/reports/spatial-validation.json   完整语义登记 + 修复前后问题清单
- *   src/spatial-fixes.js                  自动修复坐标覆盖表（回写源码）
+ *   src/spatial-fixes.ts                  自动修复坐标覆盖表（回写源码）
  *   docs/spatial/before_*.png             修复前（带彩色问题标记）
  *   docs/spatial/after_*.png              修复后同机位
  *   docs/spatial/markers.json             供 Blender 建立 VALIDATION 集合
@@ -17,7 +17,7 @@ const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'docs', 'spatial');
 const apply = process.argv.includes('--apply');
 const REP = apply ? path.join(ROOT, 'docs', 'reports') : OUT;
-const FIXPATH = path.join(apply ? path.join(ROOT, 'src') : OUT, 'spatial-fixes.js');
+const FIXPATH = path.join(apply ? path.join(ROOT, 'src') : OUT, 'spatial-fixes.ts');
 
 const SHOTS = [
   ['bed1', [2.06, 1.50, 4.16], [5.12, 0.98, 2.18], 68],
@@ -47,7 +47,6 @@ const COLORS = {
   await page.waitForFunction('window.HV && window.HV.house && window.HV.house.furniture && window.HV.Spatial', null, { timeout: 180000 });
 
   // 建立离屏渲染环境（export.html 本身不含 renderer）
-  await page.addScriptTag({ path: path.join(ROOT, 'lib', 'RoomEnvironment.js') });
   await page.evaluate(() => {
     const T = window.THREE;
     const scene = new T.Scene();
@@ -141,7 +140,7 @@ const COLORS = {
   });
   const fixesSrc = [
     '/* 本文件由 tools/qa-spatial.js 自动生成，请勿手工编辑。',
-    ' * 共 ' + Object.keys(result.overrides).length + ' 条修复覆盖；原始坐标保留在 src/furniture.js。',
+    ' * 共 ' + Object.keys(result.overrides).length + ' 条修复覆盖；原始坐标保留在 src/furniture.ts。',
     ' * 详见 docs/SPATIAL-REPORT.md 与 docs/reports/spatial-validation.json。',
     ' */',
     'window.HV = window.HV || {};',

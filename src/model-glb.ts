@@ -95,7 +95,7 @@
       lamps: [],
       comps: [],
       devices: { pv: new T.Object3D() },
-      glb: true,
+      glb: true, ready: null, ground: null, glass: 0, furnitureCount: 0,
       loaded: false,
       error: null,
       stats: null

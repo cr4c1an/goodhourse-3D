@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { Script, createContext } = require('node:vm');
 const { ROOT, runtimeFiles } = require('./project');
 const inlineModels = require('./embed-assets');
-const files = require('../src/assets');
+const files = require('../src/assets.json');
 
 function gltf(file) {
   const buf = fs.readFileSync(path.join(ROOT, file));
@@ -23,8 +23,8 @@ for (const dir of ['tools', 'src']) {
 }
 // 不启动浏览器即可验证作息区间、楼层划分和环境参数联动。
 const context = createContext({ window: {} });
-for (const name of ['rooms.js', 'room-data.js']) {
-  new Script(fs.readFileSync(path.join(ROOT, 'src', name), 'utf8')).runInContext(context);
+for (const name of ['rooms.ts', 'room-data.ts']) {
+  new Script(require('esbuild').transformSync(fs.readFileSync(path.join(ROOT, 'src', name), 'utf8'), { loader: 'ts' }).code).runInContext(context);
 }
 const { zones, read } = context.window.HV.roomData;
 const kitchen = zones.find(z => z.id === 'KITCHEN');
@@ -39,6 +39,7 @@ for (const z of zones) {
   const activity = from => read(z, { ...c, hour: 21 }, false, from).activity;
   assert.equal(activity(300), activity(450) + read(z, c, false, 300).activity);
 }
+require('./bundle').bundle();
 const runtime = runtimeFiles();
 const offline = inlineModels();
 for (const file of runtime) {

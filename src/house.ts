@@ -207,7 +207,7 @@
   }
 
   /* ---------------- 玻璃栏板 ---------------- */
-  function railing(parent, x1, z1, x2, z2, y0, h, opts) {
+  function railing(parent, x1, z1, x2, z2, y0, h, opts?) {
     opts = opts || {};
     const dx = x2 - x1, dz = z2 - z1;
     const len = Math.hypot(dx, dz);
@@ -312,7 +312,7 @@
     floorPatch(-1.5, 3.6, 1.5, 4.5, M.floorTile);    // 玄关
 
     // 二层楼板（含洞口）
-    function slab2(x1, z1, x2, z2, mat) {
+    function slab2(x1, z1, x2, z2, mat?) {
       return U.box({ w: x2 - x1, h: 0.2, d: z2 - z1, mat: mat || M.slab, x: (x1 + x2) / 2, y: 3.5, z: (z1 + z2) / 2, parent: g2, shadow: true });
     }
     slab2(-6, -4.5, 6, -2.4);
@@ -727,7 +727,7 @@
     // 这里补的实体尺寸严格等于半墙厚，落在外轮廓之内，不改变建筑尺寸。
     (function wallCorners() {
       const h = H.TE / 2;
-      function core(cx, cz, y0, y1, dz) {
+      function core(cx, cz, y0, y1, dz?) {
         const sx = cx > 0 ? 1 : -1, sz = cz > 0 ? 1 : -1;
         const d = dz || h;
         U.box({
@@ -761,7 +761,7 @@
     // 一层：卧室
     wallX(1.8, 0.6, 4.5, 0, H.CEIL1, H.TI, M.wallIn, [{ a0: 1.0, a1: 1.9, b0: 0, b1: 2.15 }], g1);
     // 门套与门
-    [[2.5, 3.5, -1.55, 'z'], [-3.2, -2.2, 1.8, 'x'], [-1.2, -0.35, 2.3, 'x'], [1.0, 1.9, 1.8, 'x']].forEach(function (p) {
+    [[2.5, 3.5, -1.55, 'z'], [-3.2, -2.2, 1.8, 'x'], [-1.2, -0.35, 2.3, 'x'], [1.0, 1.9, 1.8, 'x']].forEach(function (p: [number, number, number, string]) {
       const a0 = p[0], a1 = p[1], at = p[2];
       const g = new T.Group();
       const isZ = p[3] === 'z';
@@ -786,7 +786,7 @@
     wallZ(-0.4, 1.8, 6, H.F2, H.CEIL2, H.TI, M.wallIn, [], g2);
     wallX(2.2, -4.5, -0.4, H.F2, H.CEIL2, H.TI, M.wallIn, [{ a0: -1.7, a1: -0.9, b0: H.F2, b1: 5.75 }], g2);
     // 二层门
-    [[0.5, 1.4, 1.8, 'x', 1.4, 2.35], [2.4, 3.3, -2.4, 'x', 1.4, 2.35], [-1.6, -0.7, -2.4, 'x', 1.4, 2.35], [-1.7, -0.9, 2.2, 'x', 1.4, 2.35]].forEach(function (p) {
+    [[0.5, 1.4, 1.8, 'x', 1.4, 2.35], [2.4, 3.3, -2.4, 'x', 1.4, 2.35], [-1.6, -0.7, -2.4, 'x', 1.4, 2.35], [-1.7, -0.9, 2.2, 'x', 1.4, 2.35]].forEach(function (p: [number, number, number, string, number, number]) {
       const g = new T.Group();
       g.position.set(p[2], H.F2 + 1.075, (p[0] + p[1]) / 2);
       g.rotation.y = Math.PI / 2;
@@ -917,7 +917,7 @@
     })();
 
     /* ==================== 设备（安全 / 绿色 / 智慧） ==================== */
-    const devices = {};
+    const devices: Record<string, any> = {};
     (function devicesBuild() {
       // 屋顶光伏
       const pvG = new T.Group();
@@ -1102,6 +1102,7 @@
 
     /* ==================== 汇总 ==================== */
     const house = {
+      furnitureError: null,
       root: root,
       groups: { g1: g1, g2: g2, gRoof: gRoof, gFacade: gFacade, gStair: gStair, gF1: gF1, gF2: gF2, gExt: gExt },
       lamps: lamps,

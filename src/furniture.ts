@@ -199,7 +199,7 @@
     return c;
   }
 
-  const TEX = {
+  const TEX: Record<string, import('three').Texture> = {
     linen: tex(linenCanvas('#cfc7b8', 3), 1, 1, true),
     linenGray: tex(linenCanvas('#b9b6ae', 3), 1, 1, true),
     boucle: tex(boucleCanvas('#ded6c6'), 1, 1, true),
@@ -217,7 +217,7 @@
   /* ==========================================================================
    *  1. 家具材质库（HV.matF）
    * ========================================================================== */
-  const F = {};
+  const F: Record<string, any> = {};
   const P = T.MeshPhysicalMaterial;
 
   F.linen = new P({
@@ -416,7 +416,7 @@
   }
 
   /* ---- 摆放助手 ---- */
-  function bx(parent, mat, w, h, d, x, y, z, o) {
+  function bx(parent, mat, w, h, d, x, y, z, o?) {
     const m = new T.Mesh(boxGeo(w, h, d), mat);
     m.position.set(x || 0, y || 0, z || 0);
     o = o || {};
@@ -428,7 +428,7 @@
     parent.add(m);
     return m;
   }
-  function rbx(parent, mat, w, h, d, r, x, y, z, o) {
+  function rbx(parent, mat, w, h, d, r, x, y, z, o?) {
     const m = new T.Mesh(roundGeo(w, h, d, r), mat);
     m.position.set(x || 0, y || 0, z || 0);
     o = o || {};
@@ -485,7 +485,7 @@
   /* ==========================================================================
    *  3. 家具工厂（FN）
    * ========================================================================== */
-  const FN = {};
+  const FN: Record<string, Function> = {};
 
   /* ---------------- 软装小件 ---------------- */
   FN.rug = function (w, d, mat, opt) {

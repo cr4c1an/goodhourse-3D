@@ -12,14 +12,14 @@
   const selected = query.get('quality') === 'preview' ? 'low' : query.get('quality');
   const mode = Object.hasOwn(presets, selected) ? selected : 'auto';
   const box = document.getElementById('perf');
-  const menu = document.getElementById('quality');
+  const menu = document.getElementById('quality') as HTMLSelectElement;
   menu.value = mode;
   menu.onchange = function () {
     const url = new URL(location.href);
     url.searchParams.set('quality', menu.value);
     if (box.hidden) url.searchParams.delete('stats');
     else url.searchParams.set('stats', '1');
-    location.href = url;
+    location.href = url.href;
   };
   function toggle() { box.hidden = !box.hidden; }
   box.hidden = !query.has('stats');
@@ -29,7 +29,7 @@
   });
 
   const perf = HV.perf = {
-    mode, configure, resize, frame, render, moving: false, scale: 1,
+    mode, aa: '', configure, resize, frame, render, moving: false, scale: 1,
     shadowPasses: 0, invalidate, calls: 0, fps: 0, p95: 0
   };
   let q, renderer, post, ratio = 0, lastMove = -1000;

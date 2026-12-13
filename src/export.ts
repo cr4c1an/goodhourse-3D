@@ -10,12 +10,12 @@
         glTF 无法携带着色器补丁，不烘焙的话 Wall 贴图会按每个 box 的 0~1 铺满）；
       · 其余属性（层级、几何、法线、材质名、贴图、世界坐标）原样导出。
    ============================================================ */
-(function () {
+export function exportHouse() {
   const T = THREE;
   const HV = (window.HV = window.HV || {});
   const logEl = document.getElementById('log');
 
-  const out = { ready: false, error: null, house: null, stats: null, bbox: null, baked: 0, named: 0 };
+  const out: Record<string, any> = { ready: false, error: null, house: null, stats: null, bbox: null, baked: 0, named: 0 };
 
   function log(s) {
     if (logEl) logEl.textContent += '\n' + s;
@@ -42,7 +42,7 @@
   /* ---------------- 2. 统计 ---------------- */
   function collectStats() {
     let meshes = 0, tris = 0, verts = 0, groups = 0;
-    const mats = new Set();
+    const mats = new Set<import('three').Material>();
     const byGroup = {};
     root.traverse(function (o) {
       if (o.isGroup) groups++;
@@ -210,7 +210,7 @@
     (house.comps || []).forEach(function (c, i) {
       if (!c.obj) return;
       const d = c.data || {};
-      const rec = { node: tag(c.obj, 'HVC', i), data: {} };
+      const rec = { dot: undefined, node: tag(c.obj, 'HVC', i), data: {} };
       ['type', 'name', 'status', 'fn', 'maint', 'loc'].forEach(function (k) {
         if (d[k] !== undefined) rec.data[k] = d[k];
       });
@@ -219,7 +219,7 @@
     });
 
     (house.lamps || []).forEach(function (L, i) {
-      const rec = { room: L.room || '', base: L.base || 5, node: null, light: null };
+      const rec: Record<string, unknown> = { room: L.room || '', base: L.base || 5, node: null, light: null };
       if (L.group) rec.node = tag(L.group, 'HVL', i);
       if (L.light) {
         rec.light = tag(L.light, 'HVLAMP', i);
@@ -351,4 +351,4 @@
   out.ready = true;
   log('建模完成，等待导出。');
   window.HVExport = out;
-})();
+}

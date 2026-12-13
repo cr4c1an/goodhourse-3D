@@ -1,7 +1,7 @@
 /* ============================================================
    main.js  —  场景、相机、光照、交互
    ============================================================ */
-(function () {
+export function start() {
   const T = THREE;
   const HV = (window.HV = window.HV || {});
 
@@ -396,4 +396,4 @@
     box.style.display = 'block';
     loading.querySelector('.load-sub').textContent = '请检查模型和语义表是否完整';
   });
-})();
+}

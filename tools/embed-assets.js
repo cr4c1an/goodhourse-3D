@@ -1,7 +1,7 @@
 /* 把住宅、语义表和场地生成为 file:// 可读的内嵌脚本。 */
 const fs = require('fs');
 const path = require('path');
-const files = require('../src/assets');
+const files = require('../src/assets.json');
 const ROOT = path.resolve(__dirname, '..');
 
 function inlineModels() {

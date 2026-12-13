@@ -5,6 +5,7 @@ const { ROOT, runtimeFiles } = require('./project');
 const inlineModels = require('./embed-assets');
 
 const dist = path.join(ROOT, 'dist');
+require('./bundle').bundle();
 const generated = inlineModels();
 const files = runtimeFiles();
 files.add('preview.png');

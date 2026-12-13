@@ -287,7 +287,7 @@
         if (seen[key]) return;
         seen[key] = 1;
         const rec = {
-          axis: r.axis, at: +r.at.toFixed(3), a0: +r.a0.toFixed(3), a1: +r.a1.toFixed(3),
+          id: '', axis: r.axis, at: +r.at.toFixed(3), a0: +r.a0.toFixed(3), a1: +r.a1.toFixed(3),
           y0: +r.y0.toFixed(3), y1: +r.y1.toFixed(3),
           out: r.at >= 0 ? 1 : -1, kind: r.kind || 'window'
         };
@@ -970,7 +970,7 @@
 
   /* ------------------------------ 入口 ------------------------------ */
   function counts(issues) {
-    const c = { TOTAL: issues.length, ERROR: 0, WARN: 0, INFO: 0 };
+    const c = { ACTIONABLE: 0, TOTAL: issues.length, ERROR: 0, WARN: 0, INFO: 0 };
     issues.forEach(function (q) {
       c[q.detector] = (c[q.detector] || 0) + 1;
       c[q.severity] = (c[q.severity] || 0) + 1;

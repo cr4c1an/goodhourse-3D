@@ -19,7 +19,7 @@
   if (!window.HV || !window.THREE) return;
   const T = window.THREE;
 
-  function box(parent, mat, w, h, d, x, y, z, shadow) {
+  function box(parent, mat, w, h, d, x, y, z, shadow?) {
     const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
     m.castShadow = shadow !== false;
@@ -27,7 +27,7 @@
     parent.add(m);
     return m;
   }
-  function cyl(parent, mat, r, h, x, y, z, seg) {
+  function cyl(parent, mat, r, h, x, y, z, seg?) {
     const m = new T.Mesh(new T.CylinderGeometry(r, r, h, seg || 14), mat);
     m.position.set(x, y, z);
     m.castShadow = true;

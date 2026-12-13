@@ -65,7 +65,7 @@
   }
 
   /* ============ 家具 ============ */
-  const F = {};
+  const F: Record<string, Function> = {};
 
   F.rug = function (w, d, mat, parent, x, z, y) {
     const m = plane(w, d, mat || M.rug, x || 0, (y || 0) + 0.006, z || 0, parent);

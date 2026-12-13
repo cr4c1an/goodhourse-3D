@@ -2,7 +2,7 @@
 (function () {
   const HV = window.HV, T = THREE;
   const colors = ['#326cd3', '#21c6ce', '#f2de75', '#f79045', '#e34950'];
-  const metrics = {
+  const metrics: Record<string, [string, string, number, number]> = {
     temp: ['温度', '°C', 17, 29],
     humidity: ['湿度', '%', 35, 65],
     pm: ['PM2.5', 'μg/m³', 5, 35],
@@ -75,7 +75,7 @@
     const minute = Math.round(C.hour * 60);
     since = Math.min(since, minute);
     if (container.dataset.minute === String(minute)) return;
-    container.dataset.minute = minute;
+    container.dataset.minute = String(minute);
     const [, unit, low, high] = metrics[metric];
     const values = [];
     for (const item of surfaces) {
@@ -171,7 +171,7 @@
   }
 
   document.getElementById('panelBody').addEventListener('click', function (event) {
-    const key = event.target.dataset.map;
+    const key = (event.target as HTMLElement).dataset.map;
     if (!key) return;
     if (metrics[key]) metric = key;
     else if (key === '1' || key === '2') showFloor(Number(key));

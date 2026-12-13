@@ -50,7 +50,7 @@
     button.onclick = () => set(!active);
     document.addEventListener('keydown', e => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing ||
-          e.target.matches('input, select, textarea') || e.target.isContentEditable ||
+          (e.target as HTMLElement).matches('input, select, textarea') || (e.target as HTMLElement).isContentEditable ||
           HV.themes.active === 'map' || gallery.classList.contains('open')) return;
       if (e.key === 'Escape') return set(false);
       if (/^Key[WASDQE]$/.test(e.code)) {
@@ -64,7 +64,7 @@
     window.addEventListener('blur', clear);
     document.addEventListener('visibilitychange', clear);
     document.addEventListener('focusin', e => {
-      if (e.target.matches('input, select, textarea') || e.target.isContentEditable) clear();
+      if ((e.target as HTMLElement).matches('input, select, textarea') || (e.target as HTMLElement).isContentEditable) clear();
     });
 
     function move(v) {
@@ -80,9 +80,9 @@
       }
       if (!keys.size) return;
       if (gallery.classList.contains('open')) return clear();
-      const x = keys.has('KeyD') - keys.has('KeyA');
-      const y = keys.has('KeyE') - keys.has('KeyQ');
-      const z = keys.has('KeyS') - keys.has('KeyW');
+      const x = +keys.has('KeyD') - +keys.has('KeyA');
+      const y = +keys.has('KeyE') - +keys.has('KeyQ');
+      const z = +keys.has('KeyS') - +keys.has('KeyW');
       // 只取水平朝向，低头前进不会钻入地板。室外远景按离建筑的距离加快移动。
       const p = camera.position;
       const { X1, ZF, ROOF } = HV.house.size;

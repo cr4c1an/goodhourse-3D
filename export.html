@@ -12,19 +12,6 @@
 <body>
 <div id="log">建模中…</div>
 
-<!-- 导出专用页面：只加载建模所需模块，不加载 main.js / ui.js / themes.js，
-     不改动 index.html 与 house.js 的任何一行。 -->
-<script src="lib/three.min.js"></script>
-<script src="src/materials.js"></script>
-<script src="src/lib.props.js"></script>
-<script src="src/spatial-fixes.js"></script>
-<script>if (new URLSearchParams(location.search).has("baseline")) HV.SPATIAL_FIXES = {};</script>
-<script src="src/rooms.js"></script>
-<script src="src/furniture.js"></script>
-<script src="src/house.js"></script>
-<script src="src/detail.js"></script>
-<script src="lib/GLTFExporter.js"></script>
-<script src="src/export.js"></script>
-<script src="src/validation.js"></script>
+<script src="build/author.js"></script>
 </body>
 </html>

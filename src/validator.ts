@@ -321,7 +321,7 @@
     const t0 = performance.now();
     const list = collect();
     const cover = makeSolid(list);
-    const report = {
+    const report = { ms: 0,
       meta: {
         meshes: list.length, grid: g,
         bounds: (function () {

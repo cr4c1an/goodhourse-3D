@@ -21,7 +21,7 @@
     c.width = w; c.height = h;
     return c;
   }
-  function noise(ctx, w, h, amount, alpha) {
+  function noise(ctx, w, h, amount, alpha?) {
     const img = ctx.getImageData(0, 0, w, h);
     const d = img.data;
     for (let i = 0; i < d.length; i += 4) {
@@ -31,7 +31,7 @@
     }
     ctx.putImageData(img, 0, 0);
   }
-  function tex(canvas, rx, ry, aniso) {
+  function tex(canvas, rx, ry, aniso?) {
     const t = new T.CanvasTexture(canvas);
     t.wrapS = t.wrapT = T.RepeatWrapping;
     t.repeat.set(rx || 1, ry || 1);
@@ -222,7 +222,7 @@
   const paveTex = tex(paveCanvas(), 8, 8);
   const stuccoTex = tex(stuccoCanvas(233, 226, 212), 3, 3);
 
-  const M = {};
+  const M: Record<string, any> = {};
   M.stucco = new T.MeshStandardMaterial({ color: 0xefe7d9, map: stuccoTex, roughness: 0.92, metalness: 0.0 });
   M.stuccoWarm = new T.MeshStandardMaterial({ color: 0xf3ece0, map: stuccoTex, roughness: 0.9 });
   M.stuccoGray = new T.MeshStandardMaterial({ color: 0xd7d2c6, map: stuccoTex, roughness: 0.94 });
