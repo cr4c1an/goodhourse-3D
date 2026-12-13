@@ -50,11 +50,12 @@ export function daylight(geometry: T.BufferGeometry) {
     if (alt > 0) samples.forEach(({ point }, i) => {
       ray.origin.copy(point);
       if (bvh.raycastFirst(ray, T.DoubleSide)) return;
-      if (shade && HV.themes.comfort.blinds.some(({ g }) => {
+      if (shade && HV.themes.comfort.blinds.some(({ g, west }) => {
         const { width, height } = g.children[0].geometry.parameters;
-        const t = (g.position.z - point.z) / ray.direction.z;
+        const axis = west ? 'x' : 'z', along = west ? 'z' : 'x';
+        const t = (g.position[axis] - point[axis]) / ray.direction[axis];
         const y = g.position.y - (point.y + ray.direction.y * t);
-        return t > 0 && y >= 0 && y <= height && Math.abs(point.x + ray.direction.x * t - g.position.x) < width / 2;
+        return t > 0 && y >= 0 && y <= height && Math.abs(point[along] + ray.direction[along] * t - g.position[along]) < width / 2;
       })) return;
       hit[i] = 1;
     });
@@ -124,7 +125,7 @@ export function daylight(geometry: T.BufferGeometry) {
   // 导览前两段的空闲帧内分批准备三季曲线。直接点播时仍可同步计算未命中的样本。
   let requested = false;
   function prepare() {
-    if (requested) return;
+    if (requested || !window.requestIdleCallback) return;
     requested = true;
     let i = 0;
     const seasons: Season[] = ['winter', 'equinox', 'summer'];

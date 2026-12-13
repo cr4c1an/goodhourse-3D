@@ -129,15 +129,16 @@ import { rainTank } from './underground';
     const dir = new T.Vector3(-Math.sin(so.az) * Math.cos(lit), Math.sin(lit), Math.cos(so.az) * Math.cos(lit)).normalize();
     C.sunDir.copy(so.dir);
 
-    const day = C.dayFactor;
-
+    // 雨天削弱直射，天空散射仍可照亮室内。夜间只保留柔和的环境光。
+    const elevation = T.MathUtils.smoothstep(so.alt, -.085, .37);
+    const day = elevation * (G.rainOn ? .59 : 1);
     app.sun.position.copy(dir).multiplyScalar(46);
     app.sun.position.y = Math.max(2, app.sun.position.y);
     app.sun.target.position.set(0, 0, 0);
-    app.sun.intensity = 0.15 + day * 2.75;
+    app.sun.intensity = T.MathUtils.smoothstep(so.alt, 0, .48) * (G.rainOn ? .26 : 2.52);
     const sk = skyAt(skyHour(h));
     if (G.rainOn) {
-      const grey = new T.Color(0x7e8792).multiplyScalar(.2 + day * 2.8);
+      const grey = new T.Color(0x8d9ca9).multiplyScalar(.075 + elevation * 1.2);
       for (const c of [sk.top, sk.mid, sk.bot, sk.sun, sk.fog]) c.lerp(grey, .7);
       sk.pw *= .18;
       sk.star = 0;
@@ -147,14 +148,20 @@ import { rainTank } from './underground';
     app.skyUniforms.topColor.value.copy(sk.top);
     app.skyUniforms.midColor.value.copy(sk.mid);
     app.skyUniforms.botColor.value.copy(sk.bot);
-    app.skyUniforms.sunDir.value.copy(dir);
     app.skyUniforms.sunColor.value.copy(sk.sun);
-    app.skyUniforms.sunPower.value = sk.pw;
+    app.skyUniforms.sunPower.value = sk.pw * T.MathUtils.smoothstep(so.alt,-.03,.05);
+    app.skyUniforms.sunDir.value.copy(so.dir);
+    app.skyUniforms.hour.value = h;
+    app.skyUniforms.rain.value = G.rainOn ? 1 : 0;
+    app.skyUniforms.daylight.value = elevation;
 
     app.scene.fog.color.copy(sk.fog);
-    app.hemi.intensity = sk.hemi;
+    app.scene.fog.density = G.rainOn ? .021 : .0095;
+    app.hemi.color.copy(sk.mid).lerp(new T.Color(0xc6dcff), .61);
+    app.hemi.intensity = sk.hemi * (G.rainOn ? 1.2 : 1);
     app.ambient.intensity = sk.amb;
-    app.stars.material.opacity = sk.star * 0.9;
+    app.stars.visible = sk.star > .005;
+    app.stars.material.opacity = sk.star * .79;
     app.renderer.setClearColor(sk.fog, 1);
 
     HV.lighting.update(day);
@@ -165,12 +172,18 @@ import { rainTank } from './underground';
 
   /* 遮阳帘 */
   function buildBlinds() {
-    const mk = function (w, h, x, y, z) {
+    const linen = new T.MeshStandardMaterial({
+      color: 0xe5dac5, roughness: .95, transparent: true, opacity: .94, side: T.DoubleSide
+    });
+    const mk = function (w, h, x, y, z, west = false) {
       const g = new T.Group();
       g.position.set(x, y, z);
-      const mesh = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({
-        color: 0xd9cdb6, roughness: 0.95, transparent: true, opacity: 0.92, side: T.DoubleSide
-      }));
+      if (west) g.rotation.y = Math.PI / 2;
+      const cloth = new T.PlaneGeometry(w, h, Math.ceil(w * 32), 1);
+      const p = cloth.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setZ(i, .014 * Math.cos(p.getX(i) * 42));
+      cloth.computeVertexNormals();
+      const mesh = new T.Mesh(cloth, linen);
       mesh.castShadow = true;
       mesh.position.y = -h / 2;
       g.add(mesh);
@@ -180,9 +193,12 @@ import { rainTank } from './underground';
       g.scale.y = 0.001;
       g.visible = false;
       A().scene.add(g);
-      return { g: g, k: 0 };
+      return { g, k: 0, west };
     };
-    C.blinds.push(mk(3.42, 2.72, 3.9, 3.28, 4.42));
+    C.blinds.push(mk(1.87, 1.94, -3.88, 2.66, 4.34));
+    C.blinds.push(mk(3.98, 2.64, -5.87, 2.98, -1.365, true));
+    C.blinds.push(mk(2.28, 1.77, -4.18, 2.66, -4.34));
+    C.blinds.push(mk(3.42, 2.72, 3.9, 3.28, 4.32));
     C.blinds.push(mk(3.3, 3.1, 3.9, 6.9, 2.88));
     C.blinds.push(mk(0.9, 2.9, 0.71, 6.84, 4.30));
     C.blinds.push(mk(2.5, 2.15, -4.28, 6.70, 4.83));
@@ -286,7 +302,7 @@ import { rainTank } from './underground';
     }
     const dg = new T.BufferGeometry();
     dg.setAttribute('position', new T.Float32BufferAttribute(drops, 3));
-    G.spray = new T.Points(dg, new T.PointsMaterial({ color: 0x8fd4ff, size: 0.07, transparent: true, opacity: 0.8, depthWrite: false }));
+    G.spray = new T.Points(dg, new T.PointsMaterial({ color: 0x8fd4ff, map: HV.fxSys.TEX_SOFT, size: 0.085, transparent: true, opacity: 0.8, depthWrite: false }));
     G.sprinkler.add(G.spray);
     G.sprinkler.visible = false;
     app.scene.add(G.sprinkler);
@@ -811,6 +827,12 @@ import { rainTank } from './underground';
       }
     }
     if (TH.active === 'green') {
+      vals.savedUse = '少用 ' + (G.reference - G.use).toFixed(2) + ' kWh';
+      vals.ordinary = G.reference.toFixed(2);
+      vals.actualUse = G.use.toFixed(2);
+      vals.purchased = G.bought.toFixed(2);
+      vals.refPower = G.referenceNow.toFixed(2);
+      vals.loadPower = G.loadNow.toFixed(2);
       vals.pv = G.gen.toFixed(1) + '<i>kWh</i>';
       vals.pv2 = G.gen.toFixed(1);
       vals.pvNow = G.pvNow.toFixed(2);
@@ -968,7 +990,7 @@ import { rainTank } from './underground';
       const tg = C.shade ? 1 : 0;
       if (Math.abs(tg - b.k) > .001) HV.perf.invalidate();
       b.k += (tg - b.k) * Math.min(1, dt * 2.6);
-      const shown = b.g.position.y > 3.6 ? HV.layers.f2 : !HV.layers.cut;
+      const shown = b.g.position.y > 3.6 ? HV.layers.f2 : b.g.position.z < 0 || !HV.layers.cut;
       if (shown && b.k > 0.005) { b.g.visible = true; b.g.scale.y = Math.max(0.001, b.k); }
       else b.g.visible = false;
     });

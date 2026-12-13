@@ -1,3 +1,4 @@
+import { atmosphere } from './sky';
 import { smartHome } from './smart-home';
 import { inspector } from './inspector';
 import { tour } from './tour';
@@ -52,56 +53,8 @@ export function start() {
   })();
 
   /* ---------------- 天空 ---------------- */
-  const skyUniforms = {
-    topColor: { value: new T.Color(0x4d90cf) },
-    midColor: { value: new T.Color(0xbfd8ea) },
-    botColor: { value: new T.Color(0xe8eef2) },
-    sunDir: { value: new T.Vector3(0.3, 0.8, 0.5) },
-    sunColor: { value: new T.Color(0xfff2d8) },
-    sunPower: { value: 1.0 }
-  };
-  const sky = new T.Mesh(
-    new T.SphereGeometry(180, 32, 20),
-    new T.ShaderMaterial({
-      side: T.BackSide, depthWrite: false, uniforms: skyUniforms,
-      vertexShader: [
-        'varying vec3 vDir;',
-        'void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }'
-      ].join('\n'),
-      fragmentShader: [
-        'uniform vec3 topColor; uniform vec3 midColor; uniform vec3 botColor;',
-        'uniform vec3 sunDir; uniform vec3 sunColor; uniform float sunPower;',
-        'varying vec3 vDir;',
-        'void main(){',
-        '  float h = clamp(vDir.y, -0.2, 1.0);',
-        '  vec3 col = mix(botColor, midColor, smoothstep(-0.02, 0.28, h));',
-        '  col = mix(col, topColor, smoothstep(0.25, 0.95, h));',
-        '  float d = max(dot(normalize(vDir), normalize(sunDir)), 0.0);',
-        '  col += sunColor * pow(d, 26.0) * 0.55 * sunPower;',
-        '  col += sunColor * pow(d, 4.0) * 0.10 * sunPower;',
-        '  col = clamp(col, 0.0, 1.0);',
-        '  gl_FragColor = vec4(col, 1.0);',
-        '  #include <encodings_fragment>',
-        '}'
-      ].join('\n')
-    })
-  );
-  sky.frustumCulled = false;
-  scene.add(sky);
-
-  // 星空
-  const starGeo = new T.BufferGeometry();
-  (function () {
-    const n = 700, p = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      const v = new T.Vector3(Math.random() * 2 - 1, Math.random() * 1.2, Math.random() * 2 - 1).normalize().multiplyScalar(150);
-      p[i * 3] = v.x; p[i * 3 + 1] = Math.abs(v.y) + 12; p[i * 3 + 2] = v.z;
-    }
-    starGeo.setAttribute('position', new T.BufferAttribute(p, 3));
-  })();
-  const stars = new T.Points(starGeo, new T.PointsMaterial({ color: 0xdce8ff, size: 0.9, sizeAttenuation: true, transparent: true, opacity: 0, depthWrite: false }));
-  stars.frustumCulled = false;
-  scene.add(stars);
+  const { sky, stars, skyUniforms } = atmosphere();
+  scene.add(sky, stars);
 
   /* ---------------- 光照 ---------------- */
   const sun = new T.DirectionalLight(0xfff2dc, 3.0);
@@ -226,6 +179,7 @@ export function start() {
 
   /* ---------------- 相机动画 ---------------- */
   let camTween = null;
+  HV.cancelFlight = () => { camTween = null; };
   HV.flyTo = function (pos, target, dur, fov, complete) {
     HV.walk.exit();
     camTween = {
@@ -271,6 +225,7 @@ export function start() {
     house.groups.gRoof.visible = L.roof && L.f2 && !L.cut;
     house.groups.g2.visible = L.f2;
     house.groups.gF2.visible = L.f2;
+    HV.contactShadows[1].visible = L.f2;
     house.groups.gFacade.visible = !L.cut;
     house.groups.gF1.visible = true;
     HV.ui.clearHiddenSelection();
@@ -312,7 +267,7 @@ export function start() {
     requestAnimationFrame(tick);
     const dt = Math.min(clock.getDelta(), 0.05);
 
-    if (camTween) {
+    if (camTween && !HV.guide.frozen) {
       camTween.t += dt;
       const k = easeIO(Math.min(1, camTween.t / camTween.dur));
       camera.position.lerpVectors(camTween.p0, camTween.p1, k);
@@ -333,6 +288,7 @@ export function start() {
     for (const p of people) HV.updateFeet(p);
     HV.lighting.frame();
     camera.updateMatrixWorld();
+    stars.position.copy(camera.position);
     updateLabels();
 
     HV.perf.frame(camera);
@@ -385,6 +341,10 @@ export function start() {
     const building = shell();
     HV.pv = photovoltaic(building);
     HV.themes.init();
+    // 隔离运维设备时整组隐藏，保留每个成员自己的楼层和动作状态。
+    HV.interior = new T.Group();
+    scene.add(HV.interior);
+    HV.interior.add(...HV.contactShadows, ...people.map(p => p.root), ...HV.themes.comfort.blinds.map(b => b.g));
     HV.hub = smartHome();
     HV.batches = HV.batchHouse(house);
     HV.walk = HV.createWalk(function () { camTween = null; clearHover(); });

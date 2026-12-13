@@ -61,6 +61,7 @@ export function sectionGeometry(geometry: T.BufferGeometry) {
     });
   }
   collect(HV.house.root, true);
+  for (const shadow of HV.contactShadows) collect(shadow, false);
   HV.app.people.forEach(p => collect(p.root, false));
   for (const { g } of HV.themes.comfort.blinds) collect(g, false);
 

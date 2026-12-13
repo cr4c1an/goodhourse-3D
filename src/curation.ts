@@ -68,46 +68,38 @@
   }
 
   function buildContactShadows() {
-    var items = [];
-    HV.house.root.traverse(function (o) {
-      var n = o.name || '';
-      if (n.indexOf('FUR_') !== 0 && n.indexOf('DEC_') !== 0) return;
-      if (o.type !== 'Object3D' && !o.isGroup) return;
-      if (isWallMounted(n)) return;
-      var bb = new T.Box3().setFromObject(o);
+    const levels = [[], []];
+    HV.house.root.traverse(o => {
+      if (!/^(FUR|DEC)_/.test(o.name) || isWallMounted(o.name) || !(o.type === 'Object3D' || o.isGroup)) return;
+      const bb = new T.Box3().setFromObject(o);
       if (bb.isEmpty()) return;
-      var sx = bb.max.x - bb.min.x, sz = bb.max.z - bb.min.z;
-      if (sx < 0.12 || sz < 0.12) return;
-      if (bb.min.y > 1.0) return;             // 悬空/台面类不做落地阴影
-      items.push({
-        x: (bb.min.x + bb.max.x) / 2,
-        y: bb.min.y + 0.004,
-        z: (bb.min.z + bb.max.z) / 2,
-        w: sx * 1.5 + 0.18,
-        d: sz * 1.5 + 0.18
-      });
+      const level = Number(bb.min.y > 3);
+      const base = level * HV.house.size.F2;
+      const size = bb.getSize(new T.Vector3());
+      // 坐标用世界高度，台面小物件和墙面挂件不应在地面投下一块漂浮黑斑。
+      if (Math.abs(bb.min.y - base) > .1 || Math.min(size.x,size.z) < .12) return;
+      const d = new T.Object3D();
+      bb.getCenter(d.position);
+      d.position.y = base + .016;
+      d.rotation.x = -Math.PI / 2;
+      d.scale.set(size.x * 1.4 + .15, size.z * 1.4 + .15, 1);
+      d.updateMatrix();
+      levels[level].push(d.matrix);
     });
-
-    if (!items.length) return;
-    var mat = new T.MeshBasicMaterial({
-      map: shadowTexture(), color: 0x000000, transparent: true, opacity: 0.42,
+    const mat = new T.MeshBasicMaterial({
+      map: shadowTexture(), color: 0x100b08, transparent: true, opacity: .52,
       depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
     });
-    var inst = new T.InstancedMesh(new T.PlaneGeometry(1, 1), mat, items.length);
-    var d = new T.Object3D();
-    items.forEach(function (it, i) {
-      d.position.set(it.x, it.y, it.z);
-      d.rotation.x = -Math.PI / 2;
-      d.scale.set(it.w, it.d, 1);
-      d.updateMatrix();
-      inst.setMatrixAt(i, d.matrix);
+    const geometry = new T.PlaneGeometry(1, 1);
+    HV.contactShadows = levels.map((parts, level) => {
+      const inst = new T.InstancedMesh(geometry, mat, parts.length);
+      parts.forEach((matrix,i) => inst.setMatrixAt(i,matrix));
+      inst.renderOrder = 1;
+      inst.frustumCulled = false;
+      inst.name = 'CONTACT_SHADOWS_F' + (level+1);
+      HV.app.scene.add(inst);
+      return inst;
     });
-    inst.instanceMatrix.needsUpdate = true;
-    inst.renderOrder = 1;
-    inst.frustumCulled = false;
-    inst.name = 'CONTACT_SHADOWS';
-    HV.app.scene.add(inst);
-    HV.contactShadow = inst;
   }
 
   // 普通画质下用单层反光玻璃，省去物理透射所需的一次全场景绘制。
@@ -153,7 +145,7 @@
       p.contact = new T.Mesh(new T.PlaneGeometry(.86, .63), feetMaterial);
       p.contact.rotation.x = -Math.PI / 2;
       p.contact.name = 'FootContact';
-      HV.app.scene.add(p.contact);
+      HV.interior.add(p.contact);
     }
     const shadow = p.contact;
     shadow.visible = p.root.visible;

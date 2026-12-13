@@ -210,6 +210,10 @@
     if (selected) {
       const p = new T.Vector3();
       selected.obj.getWorldPosition(p);
+      const pump = data.type === 'pump';
+      beam.visible = !pump;
+      ring.material.depthTest = pump;
+      if (pump) p.y = -.47;
       HV._hi.position.copy(p);
       HV._hi.userData.y0 = p.y;
     }
@@ -464,6 +468,12 @@
       '<div class="kpi"><b data-v="water">—</b><span>雨水回用</span></div>' +
       '<div class="kpi"><b data-v="co2">—</b><span>等效减碳估算</span></div></div>');
     h.push('<div class="btns" style="margin-top:8px">' + camBtn('逆变器与储能', 'storage') + camBtn('雨水管线', 'harvest') + '</div>');
+    h.push('<details class="compare-use"><summary>同条件对照 <span data-v="savedUse"></span></summary>' +
+      '<div class="compare-row"><span>零时至今</span><span>普通方案</span><span>当前方案</span></div>' +
+      '<div class="compare-row"><span>用电 kWh</span><b data-v="ordinary"></b><b data-v="actualUse"></b></div>' +
+      '<div class="compare-row"><span>购电 kWh</span><b data-v="ordinary"></b><b data-v="purchased"></b></div>' +
+      '<div class="compare-row"><span>负荷 kW</span><b data-v="refPower"></b><b data-v="loadPower"></b></div>' +
+      '<p>天气、作息和用电设备相同。普通方案只用市电，温控 22–24 ℃，待机 110 W。当前方案按操作历史累计，电池初始 4 kWh。购电差包含光伏和储能的贡献。</p></details>');
     h.push('<div class="sec"><div class="sec-h"><h3>实时电力流向</h3><span class="val">模拟值</span></div>' +
       rows([
         ['光伏发电 · kW', 'pvNow', '#ffcc4d'], ['阵列直射采样占比', 'pvClear'], ['家庭负荷', 'load', '#39e6b4'],
@@ -789,7 +799,7 @@
     UI.buildDock();
     UI.renderPanel();
     document.addEventListener('keydown', function (e) {
-      if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
+      if (document.querySelector('dialog:modal')) return;
       if ((e.target as HTMLElement).matches('input,textarea,select') || document.getElementById('gallery').classList.contains('open')) return;
       if (/^[1-6]$/.test(e.key)) HV.inspector?.close();
       if (e.key === '1') UI.setTheme('overview');

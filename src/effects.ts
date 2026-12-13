@@ -272,9 +272,10 @@
   function Rain(scene, opts) {
     opts = opts || {};
     const n = opts.count || 700;
-    const w = opts.w || 16, d = opts.d || 14, h = opts.h || 9;
+    const w = (opts.w || 16) + 4, d = opts.d || 14, h = opts.h || 9;
     const pos = new Float32Array(n * 6);
     const vel = new Float32Array(n);
+    const colors = new Float32Array(n * 8);
     const cx = opts.x || 0, cz = opts.z || 0, base = opts.y || 0;
     function randXZ() {
       let x = 0, z = 0, guard = 0;
@@ -292,10 +293,12 @@
       pos[i * 6] = x; pos[i * 6 + 1] = y; pos[i * 6 + 2] = z;
       pos[i * 6 + 3] = x + 0.02; pos[i * 6 + 4] = y - 0.28 - Math.random() * 0.2; pos[i * 6 + 5] = z;
       vel[i] = 7 + Math.random() * 5;
+      colors.set([.45, .72, .88, .03, .65, .84, 1, .24 + Math.random() * .34], 8 * i);
     }
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-    const mat = new T.LineBasicMaterial({ color: 0xa9d4e8, transparent: true, opacity: 0.42, depthWrite: false });
+    geo.setAttribute('color', new T.BufferAttribute(colors, 4));
+    const mat = new T.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
     const lines = new T.LineSegments(geo, mat);
     lines.frustumCulled = false;
     lines.visible = false;   // 默认关闭：off 状态下静态雨丝会变成悬空竖线
@@ -311,7 +314,7 @@
       update: function (dt) {
         if (!on) return;
         const p = geo.attributes.position.array;
-        for (let i = 0; i < n; i++) {
+        for (let i = 0; i < geo.drawRange.count / 2; i++) {
           const o = i * 6;
           const dy = vel[i] * dt;
           p[o + 1] -= dy; p[o + 4] -= dy;
@@ -418,57 +421,74 @@
     }
     root.clear();
   }
+  // 在屏幕空间画方向标。转角仍取自同一条折线，缩放镜头时箭头不会膨胀成光斑。
+  function flowArrows() {
+    return new T.ShaderMaterial({
+      transparent: true, depthTest: false, depthWrite: false,
+      vertexShader: `
+        attribute vec3 aColor;
+        attribute vec3 aHeading;
+        varying vec3 tint;
+        varying vec2 direction;
+        void main(){
+          vec4 p = modelViewMatrix * vec4(position, 1.);
+          vec3 d = mat3(modelViewMatrix) * aHeading;
+          vec2 v = d.xy * (-p.z) + d.z * p.xy;
+          direction = v / max(.0001, length(v));
+          tint = aColor;
+          gl_PointSize = clamp(110. / max(1., -p.z), 11., 21.);
+          gl_Position = length(v) > .0001 ? projectionMatrix * p : vec4(2.,2.,2.,1.);
+        }`,
+      fragmentShader: `
+        varying vec3 tint;
+        varying vec2 direction;
+        void main(){
+          vec2 p = (gl_PointCoord - .5) * vec2(2., -2.);
+          float forward = dot(p, direction);
+          float side = abs(dot(p, vec2(-direction.y, direction.x)));
+          float d = max(abs(forward + side * .89 - .2) - .175, side - .55);
+          float alpha = 1. - smoothstep(.1,.25,d);
+          if(alpha < .01) discard;
+          vec3 color = mix(tint, vec3(.006,.039,.067),smoothstep(-.06,.1,d));
+          gl_FragColor = vec4(color, alpha * .98);
+          #include <encodings_fragment>
+        }`
+    });
+  }
+
   function FlowLines(scene) {
     const root = new T.Group();
     scene.add(root);
     root.visible = false;
-    let items = [], curves = [], geo = null, ts = [], speeds = [];
+    let items = [], paths = [], geo;
     const v = new T.Vector3();
-    const PER = 18;
 
     function build(list) {
       clear(root);
       items = list;
-      curves = list.map(it => polyline(it.points));
-      ts = list.map(() => 0);
-      speeds = list.map(() => 0);
-
-      const n = list.length * PER;
-      const pos = new Float32Array(n * 3);
-      const col = new Float32Array(n * 3);
-      const sz = new Float32Array(n);
-      const al = new Float32Array(n);
-
-      list.forEach(function (it, ci) {
-        const c = curves[ci];
-        const lg = new T.BufferGeometry().setFromPoints(c.getPoints());
-        const l = new T.Line(lg, new T.LineBasicMaterial({
-          color: it.color || 0x5be0c8, transparent: true, opacity: .35, depthWrite: false, depthTest: false
-        }));
-        l.renderOrder = 10;
-        root.add(l);
-        const cc = new T.Color(it.color || 0x5be0c8);
-        for (let k = 0; k < PER; k++) {
-          const i = ci * PER + k;
-          const t = k / PER;
-          const p = c.getPointAt(t);
-          pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
-          col[i * 3] = Math.min(1, cc.r * 1.3); col[i * 3 + 1] = Math.min(1, cc.g * 1.3); col[i * 3 + 2] = Math.min(1, cc.b * 1.3);
-          sz[i] = .25; al[i] = .95;
-        }
+      const colors = [];
+      paths = list.map(it => {
+        const curve = polyline(it.points);
+        const length = curve.getLength();
+        const count = Math.max(2, Math.round(length / 1.4));
+        const start = colors.length;
+        const stroke = new T.LineBasicMaterial({
+          color: it.color, transparent: true, opacity: .58, depthWrite: false, depthTest: false, toneMapped: false
+        });
+        const line = new T.Line(new T.BufferGeometry().setFromPoints(curve.getPoints()), stroke);
+        line.renderOrder = 10;
+        root.add(line);
+        for (let k = 0; k < count; k++) colors.push(...stroke.color.toArray());
+        return { curve, length, count, start, speed: 0, phase: 0 };
       });
-
       geo = new T.BufferGeometry();
-      geo.setAttribute('position', new T.BufferAttribute(pos, 3));
-      geo.setAttribute('aColor', new T.BufferAttribute(col, 3));
-      geo.setAttribute('aSize', new T.BufferAttribute(sz, 1));
-      geo.setAttribute('aAlpha', new T.BufferAttribute(al, 1));
-      const p = new T.Points(geo, pointsMat(TEX_SOFT, false));
-      p.material.depthTest = false;
-      p.renderOrder = 12;
-      p.frustumCulled = false;
-      root.add(p);
-      root.visible = true;
+      geo.setAttribute('position', new T.BufferAttribute(new Float32Array(colors.length), 3));
+      geo.setAttribute('aHeading', new T.BufferAttribute(new Float32Array(colors.length), 3));
+      geo.setAttribute('aColor', new T.Float32BufferAttribute(colors, 3));
+      const markers = new T.Points(geo, flowArrows());
+      markers.renderOrder = 12;
+      markers.frustumCulled = false;
+      root.add(markers);
     }
 
     return {
@@ -480,29 +500,35 @@
           const value = readings[key];
           const active = Math.abs(value) > .001;
           root.visible ||= active;
-          if (active !== root.children[i].visible) {
-            root.children[i].visible = active;
-            geo.attributes.aAlpha.array.fill(active ? .95 : 0, i * PER, (i + 1) * PER);
-            geo.attributes.aAlpha.needsUpdate = true;
+          root.children[i].visible = active;
+          // 同一流量在不同长度管线上的移动速度一致。符号决定充放电、购售电方向。
+          const path = paths[i];
+          path.speed = active ? Math.sign(value) * (.39 + Math.min(1.9, Math.sqrt(Math.abs(value)))) : 0;
+          if (!active) {
+            geo.attributes.aHeading.array.fill(0, path.start, path.start + path.count * 3);
+            geo.attributes.aHeading.needsUpdate = true;
           }
-          speeds[i] = active ? .23 * value : 0;
         });
       },
       hide: function () { root.visible = false; },
       update: function (dt) {
-        if (!root.visible || !geo) return;
-        const arr = geo.attributes.position.array;
-        for (let ci = 0; ci < curves.length; ci++) {
-          if (speeds[ci] === 0) continue;
-          const c = curves[ci];
-          for (let k = 0; k < PER; k++) {
-            const i = ci * PER + k;
-            c.getPoint((k / PER + ts[ci]) % 1, v);
-            arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z;
+        if (!root.visible) return;
+        const pos = geo.attributes.position, tan = geo.attributes.aHeading;
+        for (const path of paths) {
+          const { speed, count, curve, length, start } = path;
+          if (!speed) continue;
+          path.phase = (path.phase + dt * speed / length + 1) % 1;
+          const sign = Math.sign(speed);
+          for (let k = 0; k < count; k++) {
+            const i = start + 3 * k;
+            const t = (k / count + path.phase) % 1;
+            curve.getPoint(t, v);
+            v.toArray(pos.array, i);
+            curve.getPoint(Math.min(1, t + .001), v);
+            for (let j = i; j < i + 3; j++) tan.array[j] = sign * (v.getComponent(j - i) - pos.array[j]);
           }
-          ts[ci] = (ts[ci] + dt * speeds[ci] + 1) % 1;
         }
-        geo.attributes.position.needsUpdate = true;
+        pos.needsUpdate = tan.needsUpdate = true;
       }
     };
   }

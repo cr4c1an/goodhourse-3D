@@ -1,3 +1,4 @@
+import { landscape, seeded as rng } from './landscape';
 /* ============================================================
    vegetation.js — 程序化乔木（纯 three.js，不依赖外部资产）
    ------------------------------------------------------------
@@ -11,59 +12,52 @@
   var HV = (window.HV = window.HV || {});
   if (!T) return;
 
-  function rng(seed) {
-    var s = seed >>> 0;
-    return function () {
-      s = (s + 0x6D2B79F5) >>> 0;
-      var t = s;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  /* ---------------- 纹理 ---------------- */
+  /* 手绘一束小枝叶；让缩小后的叶簇中心仍有足够覆盖率通过 alphaTest。 */
   function leafTexture(seed) {
-    var S = 256, c = document.createElement('canvas');
-    c.width = c.height = S;
-    var x = c.getContext('2d');
-    var r = rng(seed);
-    x.clearRect(0, 0, S, S);
-    for (var i = 0; i < 38; i++) {
-      var a = r() * Math.PI * 2;
-      var rad = Math.sqrt(r()) * S * 0.40;
-      var px = S / 2 + Math.cos(a) * rad;
-      var py = S / 2 + Math.sin(a) * rad;
-      var w = 7 + r() * 12;
-      var h = w * (0.38 + r() * 0.22);
-      var hue = 86 + r() * 44;
-      var sat = 24 + r() * 24;
-      var li = 13 + r() * 16;
-      x.save();
-      x.translate(px, py);
-      x.rotate(r() * Math.PI);
-      var g = x.createLinearGradient(-w, -h, w, h);
-      g.addColorStop(0, 'hsl(' + hue + ',' + sat + '%,' + (li + 9) + '%)');
-      g.addColorStop(1, 'hsl(' + hue + ',' + sat + '%,' + (li - 5) + '%)');
-      x.fillStyle = g;
-      x.beginPath();
-      x.ellipse(0, 0, w, h, 0, 0, Math.PI * 2);
-      x.fill();
-      x.restore();
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d'), r = rng(seed);
+    function blade(x, y, angle, length, hue, brightness) {
+      const w = length * (.19 + .12 * r());
+      g.save();
+      g.translate(x, y);
+      g.rotate(angle);
+      const gradient = g.createLinearGradient(0, -w, 0, w);
+      gradient.addColorStop(0, 'hsl(' + hue + ',36%,' + (brightness + 9) + '%)');
+      gradient.addColorStop(.46, 'hsl(' + hue + ',37%,' + brightness + '%)');
+      gradient.addColorStop(1, 'hsl(' + hue + ',39%,' + (brightness - 7) + '%)');
+      g.fillStyle = gradient;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.bezierCurveTo(length * .31, -1.3 * w, length * .71, -w, length, 0);
+      g.bezierCurveTo(length * .72, w, length * .32, 1.33 * w, 0, 0);
+      g.fill();
+      g.restore();
     }
-    // 少量细枝，避免卡片像孤立色块
-    x.strokeStyle = 'rgba(62,54,38,0.75)';
-    x.lineWidth = 1.6;
-    for (var k = 0; k < 5; k++) {
-      var ang = r() * Math.PI * 2;
-      x.beginPath();
-      x.moveTo(S / 2, S / 2);
-      x.lineTo(S / 2 + Math.cos(ang) * S * (0.18 + r() * 0.2), S / 2 + Math.sin(ang) * S * (0.18 + r() * 0.2));
-      x.stroke();
+    for (let i = 0; i < 10; i++) {
+      const angle = Math.PI * 2 * (i + .35 * r()) / 10;
+      const len = 64 + 37 * r(), hue = 74 + 32 * r();
+      g.save();
+      g.translate(128, 128);
+      g.rotate(angle);
+      g.strokeStyle = '#665533';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(len, 0);
+      g.stroke();
+      for (let j = 0; j < 6; j++) {
+        const start = (j + .55) * len / 6;
+        for (const side of [-1, 1]) {
+          blade(start, 0, side * (.37 + .82 * r()), 23 + 14 * r(), hue + 8 * r(), 23 + 9 * r() + j);
+        }
+      }
+      blade(len - 8, 0, .1, 26, hue, 35);
+      g.restore();
     }
-    var tex = new T.CanvasTexture(c);
+    const tex = new T.CanvasTexture(c);
     tex.encoding = T.sRGBEncoding;
-    tex.anisotropy = 4;
+    tex.anisotropy = 2;
     return tex;
   }
 
@@ -140,7 +134,7 @@
     SHADOW_TEX = shadowTexture();
     leafMat = new T.MeshLambertMaterial({
       map: LEAF_TEX, color: 0xffffff, emissive: 0x172616,
-      alphaTest: 0.29, transparent: false, side: T.DoubleSide
+      alphaTest: 0.23, transparent: false, side: T.DoubleSide
     });
     farMat = crownMaterial();
     proxyMat = new T.MeshBasicMaterial({
@@ -184,12 +178,12 @@
 
   function buildLevels(group, tips, near, scale) {
     // 均匀抽取每根枝条的叶片并放大，避免只剩靠近第一根枝条的叶片。
-    const mid = new T.InstancedMesh(near.geometry, leafMat, Math.ceil(near.count / 5));
+    const mid = new T.InstancedMesh(near.geometry, leafMat, Math.ceil(near.count / 4));
     const m = new T.Matrix4(), tint = new T.Color();
     for (let i = 0; i < mid.count; i++) {
-      near.getMatrixAt(i * 5, m);
-      mid.setMatrixAt(i, m.scale(new T.Vector3(2.03, 2.03, 2.03)));
-      near.getColorAt(i * 5, tint);
+      near.getMatrixAt(i * 4, m);
+      mid.setMatrixAt(i, m.scale(new T.Vector3(1.91, 1.91, 1.91)));
+      near.getColorAt(i * 4, tint);
       mid.setColorAt(i, tint);
     }
     mid.name = 'VEG_MID';
@@ -216,13 +210,17 @@
   }
 
   const clip = new T.Frustum(), vp = new T.Matrix4(), sphere = new T.Sphere();
+  let updateLandscape: ReturnType<typeof landscape>;
   const counts = HV.treeCounts = [0, 0, 0];
   HV.updateTrees = function (camera) {
     const q = HV.quality.detail;
     const near = [7, 11, 16, 21][q], far = [21, 29, 38, 52][q];
     clip.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     counts.fill(0);
-    farMat.color.setScalar(.24 + .66 * HV.themes.comfort.dayFactor);
+    const day = HV.themes.comfort.dayFactor;
+    farMat.color.setScalar(.10 + .79 * day);
+    leafMat.emissive.setRGB(.029, .053, .018).multiplyScalar(.085 + .915 * day);
+    updateLandscape(day);
     for (const tree of HV.trees) {
       const lod = tree.lod;
       sphere.copy(lod.sphere).applyMatrix4(tree.matrixWorld);
@@ -276,7 +274,7 @@
     var p = new T.Vector3(0, 0, 0);
     var dir = new T.Vector3((r() - 0.5) * 0.14, 1, (r() - 0.5) * 0.14).normalize();
     var trunkH = (opts.trunk || 3.0) * s;
-    var rad0 = 0.25 * s;
+    var rad0 = 0.17 * s;
     var nSeg = 4;
     for (var i = 0; i < nSeg; i++) {
       var len = trunkH / nSeg * (1 - i * 0.05);
@@ -291,11 +289,12 @@
 
     // 主枝 + 二级枝 + 树冠团
     var crownBase = p.clone();
-    var nMain = 6;
+    var nMain = 7;
     for (var b = 0; b < nMain; b++) {
       var t = b / (nMain - 1);
-      var start = crownBase.clone().add(new T.Vector3((r() - 0.5) * 0.22 * s, -0.9 * s + t * 1.1 * s, (r() - 0.5) * 0.22 * s));
-      var out = new T.Vector3(Math.cos(b * 2.1 + r()), 0.85 + r() * 0.55, Math.sin(b * 2.1 + r())).normalize();
+      var start = crownBase.clone().multiplyScalar(1 - .88 * s * (1 - t) / crownBase.y);
+      var azimuth = b * 2.39996 + r() * .5;
+      var out = new T.Vector3(Math.cos(azimuth), .80 + r() * .62, Math.sin(azimuth)).normalize();
       var L = (1.30 + r() * 0.95) * s;
       var end = start.clone().addScaledVector(out, L);
       addSeg(start, end, rad0 * 1.4, rad0 * 0.85);
@@ -331,7 +330,7 @@
       tp.count = n;
       total += n;
     });
-    var inst = new T.InstancedMesh(new T.PlaneGeometry(0.58, 0.58, 1, 1), leafMat, total);
+    var inst = new T.InstancedMesh(new T.PlaneGeometry(0.72 * s, 0.72 * s), leafMat, total);
     inst.name = 'VEG_LEAVES';
     inst.frustumCulled = false;
     var idx = 0;
@@ -346,14 +345,14 @@
         var v = new T.Vector3(r() * 2 - 1, r() * 2 - 1, r() * 2 - 1);
         if (v.lengthSq() > 1) { i--; continue; }
         v.normalize().multiplyScalar(Math.pow(r(), 0.22));
-        v.multiplyScalar(tp.r * 1.18);
+        v.multiplyScalar(tp.r * 1.07);
         v.y *= 0.86;
         dummy.position.copy(tp.p).add(v);
         dummy.rotation.set(r() * Math.PI, r() * Math.PI, r() * Math.PI);
-        dummy.scale.setScalar(0.5 + r() * 0.5);
+        dummy.scale.setScalar(.64 + r() * .48);
         dummy.updateMatrix();
         inst.setMatrixAt(idx, dummy.matrix);
-        var g1 = 0.42 + r() * 0.4;
+        var g1 = .58 + r() * .38 + v.y * .24;
         col.setRGB(g1 * (0.74 + r() * 0.2), g1 * 0.97, g1 * (0.5 + r() * 0.16));
         inst.setColorAt(idx, col);
         idx++;
@@ -387,11 +386,14 @@
     anchors.sort(function (a, b) { return (a.z - b.z) || (a.x - b.x); });
     anchors.forEach(function (p, i) {
       var front = p.z > 9;
+      // 避开左侧泳池机位、右侧设备巡检与喷灌演示视线。
+      if (front) p.set(p.x > 0 ? 9.15 : -8.35, p.y, p.x > 0 ? 12.43 : 13.52);
+      else if (p.x > 0 && p.z > 0) p.set(15.35, p.y, 11.38);
       var g = buildTree({
         seed: 1000 + i * 97,
-        scale: front ? 1.0 : (0.9 + (i % 3) * 0.08),
+        scale: front ? .77 : (.89 + (i % 3) * .075),
         trunk: front ? 2.7 : 3.0,
-        density: 64
+        density: 72
       });
       g.position.set(p.x, p.y, p.z);
       g.rotation.y = i * 1.7 + 0.4;
@@ -399,11 +401,12 @@
       g.updateMatrixWorld(true);
       g.traverse(o => { o.matrixAutoUpdate = false; });
       trees.push(g);
-      shadowItems.push({ x: p.x, y: p.y + 0.012, z: p.z, w: 5.2 * (front ? 1 : 1.1), d: 5.2 * (front ? 1 : 1.1) });
+      shadowItems.push({ x: p.x, y: p.y + 0.019, z: p.z, w: 5.2 * (front ? 1 : 1.1), d: 5.2 * (front ? 1 : 1.1) });
     });
 
     HV.trees = trees;
-    HV.treeShadowItems = shadowItems;
+    HV.treeShadowItems = shadowItems.slice();
+    updateLandscape = landscape(scene, shadowItems, LEAF_TEX, SHADOW_TEX);
 
     // 树木接触阴影单独一批
     var mat = new T.MeshBasicMaterial({

@@ -1,3 +1,4 @@
+import { turf } from './landscape';
 /* ============================================================
    场地 / 景观 GLB 合并加载
    ------------------------------------------------------------
@@ -12,11 +13,17 @@
     const gltf = await HV.loadModel(HV.assets.site, window.HVSiteData);
     var site = gltf.scene || gltf.scenes[0];
     site.name = 'SITE_BLENDER';
+    const grass = turf();
     var meshes = 0;
     site.traverse(function (o) {
       if (!o.isMesh) return;
       meshes++;
-      o.castShadow = true;
+      // 旧的 47 片半透明绿篱由同一批次的有体积灌木替换。
+      if (/^HEDGE_/.test(o.name)) { o.visible = false; return; }
+      // 道路资源的零点原高于院内草坪 45 cm，统一后前庭能直接接人行道。
+      if (/^CTX_(MARK|KERB|ROAD|WALK|VERGE)/.test(o.name)) o.position.y -= .45;
+      if (/^CTX_VERGE/.test(o.name)) o.position.y -= .015;
+      o.castShadow = !/^CTX_/.test(o.name);
       o.receiveShadow = true;
       o.frustumCulled = true;
       var mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -27,13 +34,11 @@
         if (/water/i.test(nm)) {
           m.color.setRGB(0.02, 0.13, 0.14);
           m.transparent = true;
-          m.opacity = 0.9;
+          m.transmission = 0;
+          m.opacity = 0.8;
           m.depthWrite = false;
         }
-        if (/grass/i.test(nm)) {
-          m.color.setRGB(0.085, 0.155, 0.06);
-          m.roughness = 0.95;
-        }
+        if (/grass/i.test(nm)) grass(o);
         if (/pave/i.test(nm) && !/pavement/i.test(nm)) {
           m.color.setRGB(0.36, 0.335, 0.285);
           m.roughness = 0.82;

@@ -3,6 +3,7 @@
   const T = THREE, HV = window.HV;
   const data = window.HVLightmap;
   const sky = { value: 1 };
+  const diffuseTint = { value: new T.Color() };
   const lampColor = { value: new T.Color(0xffe8c8) };
   const levels = { value: new Float32Array(data.lamps.length) };
   const pool = [], candidates = [], reflections = [];
@@ -13,6 +14,7 @@
   // RGB 分别存平方根编码的 AO、天空漫反射和室内灯光。保留实时太阳与高光。
   function shade(shader) {
     shader.uniforms.daylight = sky;
+    shader.uniforms.diffuseTint = diffuseTint;
     shader.uniforms.lampLevels = levels;
     shader.uniforms.lampColor = lampColor;
     shader.vertexShader = 'attribute float roomLamp; uniform float lampLevels[' + data.lamps.length + ']; varying float powerK;\n' +
@@ -21,12 +23,12 @@
     const maps = T.ShaderChunk.lights_fragment_maps.replace(
       'irradiance += lightMapIrradiance;',
       `vec3 baked = lightMapIrradiance * lightMapIrradiance;
-       irradiance += vec3(.93, .96, 1.) * (daylight * (.24 + 1.75 * baked.g));
+       irradiance += diffuseTint * (daylight * (.17 + 1.57 * baked.g));
        irradiance += lampColor * (powerK * 12. * baked.b);`);
-    shader.fragmentShader = 'uniform float daylight; uniform vec3 lampColor; varying float powerK;\n' +
+    shader.fragmentShader = 'uniform float daylight; uniform vec3 diffuseTint; uniform vec3 lampColor; varying float powerK;\n' +
       shader.fragmentShader.replace('#include <lights_fragment_maps>', maps)
         .replace('#include <aomap_fragment>',
-          '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= .72 + .28 * baked.r;');
+          '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= .58 + .42 * baked.r;');
   }
 
   async function bind(house) {
@@ -103,18 +105,17 @@
     });
   }
 
+  const neutral = new T.Color(0xf3f6ff);
   function update(day) {
     const { sun, hemi, ambient, renderer } = HV.app;
-    if (day > .05) {
-      sun.intensity *= 1.24;
-      sun.color.lerp(warm, .14);
-      hemi.intensity *= .62;
-      ambient.intensity *= .5;
-    }
-    renderer.toneMappingExposure = .88 + .09 * day;
-    sky.value = .06 + .94 * day;
+    sun.color.lerp(warm, .11);
+    hemi.intensity *= .94 - .21 * day;
+    ambient.intensity *= 1 - .48 * day;
+    renderer.toneMappingExposure = .87;
+    diffuseTint.value.copy(neutral).lerp(hemi.color, .22);
+    sky.value = .065 + .935 * day;
     for (const [m, strength] of reflections) {
-      m.envMapIntensity = strength * (.09 + .69 * day);
+      m.envMapIntensity = strength * (.07 + .54 * day);
     }
   }
 
