@@ -58,7 +58,7 @@
   HV.batchHouse = function (house) {
     const fixedGroups = new Set<import('three').Group>(Object.values(house.groups));
     const dynamic = new Set([
-      ...house.windows.map(w => w.hinge || w.panel), ...house.doors.map(d => d.hinge),
+      ...(HV.spatial?.dynamic || []), ...house.windows.map(w => w.hinge || w.panel), ...house.doors.map(d => d.hinge),
       ...house.lamps.map(l => l.group), ...house.comps.map(c => c.obj), house.devices.pv
     ]);
     const batches = [], originals = [], small = [];

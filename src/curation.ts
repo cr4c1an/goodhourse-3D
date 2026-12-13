@@ -197,6 +197,6 @@
     curateFurniture();
     tuneMaterials();
     HV.correctSurfaces(HV.house);
-    buildContactShadows();
   };
+  HV.buildContactShadows = buildContactShadows;
 })();
