@@ -5,9 +5,11 @@
   const T = THREE;
   const HV = (window.HV = window.HV || {});
 
+  const preview = new URLSearchParams(location.search).get('quality') === 'preview';
+  const pixelRatio = () => preview ? 0.78 : Math.min(window.devicePixelRatio || 1, 2);
   const canvas = document.getElementById('scene');
-  const renderer = new T.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const renderer = new T.WebGLRenderer({ canvas: canvas, antialias: !preview, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputEncoding = T.sRGBEncoding;
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -96,17 +98,12 @@
   const sun = new T.DirectionalLight(0xfff2dc, 3.0);
   sun.position.set(18, 26, 20);
   sun.castShadow = true;
-  // 2048 / 30m 投影范围 → 1 texel ≈ 14.6mm，normalBias 22mm 会大于一个 texel，墙脚易漏光/漂移
-  sun.shadow.mapSize.set(4096, 4096);
-  sun.shadow.camera.left = -15;
-  sun.shadow.camera.right = 15;
-  sun.shadow.camera.top = 15;
-  sun.shadow.camera.bottom = -15;
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 90;
+  const resolution = preview ? 1024 : 4096;
+  sun.shadow.mapSize.set(resolution, resolution);
+  Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 110 });
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.bias = -0.0002;
-  sun.shadow.normalBias = 0.008;   // ≈1.2 texel（4096 下 7.3mm），抑制墙脚漏光又不产生 peter-panning
+  sun.shadow.bias = -0.00016;
+  sun.shadow.normalBias = preview ? 0.035 : 0.012;
   scene.add(sun);
   scene.add(sun.target);
 
@@ -327,7 +324,7 @@
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(pixelRatio());
   });
 
   /* ---------------- 时钟 ---------------- */
@@ -348,27 +345,27 @@
   };
 
   /* ---------------- 启动 ---------------- */
-  tick();
-
-  // 模型是异步装配的（GLB 解析 + 语义重建约 3~4s），等它就绪再撤加载页，
-  // 否则会先露出一个空场景。15s 兜底，避免异常时永久卡在加载页。
-  const bootT0 = Date.now();
-  (function waitModel() {
-    const ready = (HV.house && (HV.house.loaded || HV.house.error));
-    if (!ready && Date.now() - bootT0 < 15000) {
-      requestAnimationFrame(waitModel);
-      return;
-    }
-    const ld = document.getElementById('loading');
-    const bar = document.getElementById('loadBar');
-    if (bar) bar.style.width = '100%';
-    if (ld) ld.classList.add('done');
-    setTimeout(function () { if (ld) ld.style.display = 'none'; }, 800);
-
-    if (HV.themes && HV.themes.init) {
-      try { HV.themes.init(); } catch (e) { console.warn('[themes]', e); }
-    }
-    if (HV.ui && HV.ui.init) HV.ui.init();
+  // 住宅和场地并行载入。只在模型、材质与主题都准备好后才开始交互。
+  const loading = document.getElementById('loading');
+  document.getElementById('loadBar').style.width = '30%';
+  HV.ready = Promise.all([house.ready, HV.loadSite()]).then(function ([, site]) {
+    HV.placeTrees(site);
+    HV.curateHouse();
+    HV.lighting.init();
+    HV.themes.init();
+    HV.ui.init();
     HV.applyLayers();
-  })();
+    tick();
+    document.getElementById('loadBar').style.width = '100%';
+    loading.classList.add('done');
+    setTimeout(function () { loading.style.display = 'none'; }, 800);
+  });
+  HV.ready.catch(function (error) {
+    console.error(error);
+    house.error = error.message;
+    const box = document.getElementById('errbox');
+    box.textContent = '场景加载失败：' + error.message;
+    box.style.display = 'block';
+    loading.querySelector('.load-sub').textContent = '请检查模型和语义表是否完整';
+  });
 })();

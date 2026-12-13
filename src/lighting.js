@@ -11,9 +11,7 @@
   var HV = (window.HV = window.HV || {});
   if (!T) return;
 
-  var tries = 0;
   var lights = [];
-  var wrapped = false;
   var WARM = new T.Color(0xffe8c8);
 
   function makeFills() {
@@ -47,11 +45,8 @@
     });
   }
 
-  function postSun() {
+  function postSun(day) {
     var app = HV.app;
-    var TH = HV.themes;
-    var C = TH && TH.comfort;
-    var day = C ? C.dayFactor : 1;
     var sun = app.sun, hemi = app.hemi, amb = app.ambient;
 
     if (day > 0.05) {
@@ -60,39 +55,9 @@
       hemi.intensity *= 0.52;
       amb.intensity *= 0.38;
     }
-    sun.shadow.mapSize.set(4096, 4096);
-    sun.shadow.bias = -0.00016;
-    sun.shadow.normalBias = 0.012;
-    var c = sun.shadow.camera;
-    if (c.right - c.left > 46) { c.left = -23; c.right = 23; c.top = 23; c.bottom = -23; }
-    c.near = 1;
-    c.far = 110;
-    c.updateProjectionMatrix();
-
     app.renderer.toneMappingExposure = 0.88 + 0.09 * Math.min(1, Math.max(0, day));
     setFills(day);
   }
 
-  function boot() {
-    var app = HV.app;
-    var TH = HV.themes;
-    if (!app || !TH || !TH.applySun) {
-      if (++tries < 240) return setTimeout(boot, 250);
-      return;
-    }
-    makeFills();
-    if (!wrapped) {
-      wrapped = true;
-      var orig = TH.applySun;
-      TH.applySun = function (h) {
-        orig.call(TH, h);
-        try { postSun(); } catch (e) { console.warn('[lighting]', e); }
-      };
-      // 已经初始化过的小时重新套一次
-      var hour = TH.comfort ? TH.comfort.hour : 15.2;
-      TH.applySun(hour);
-    }
-    console.log('[lighting] sun/shadows/fill tuned');
-  }
-  boot();
+  HV.lighting = { init: makeFills, update: postSun };
 })();

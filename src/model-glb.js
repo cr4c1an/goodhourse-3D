@@ -15,7 +15,6 @@
  * ========================================================================== */
 (function () {
   'use strict';
-  if (!window.HV || !window.THREE) return;
   const T = window.THREE;
 
   const GROUP_MAP = {
@@ -31,6 +30,45 @@
   };
 
   const KEY_LEN = 6;   // 'HVW000' / 'HVC000' / 'HVP000'
+
+  const HV = window.HV;
+  // 两种入口使用同一解析器。无 UV 的旧材质在运行时补投影，不改源 GLB。
+  HV.loadModel = async function (url, inline) {
+    const loader = new T.GLTFLoader();
+    loader.register(function (parser) {
+      return { name: 'HV_UV', beforeRoot: function () {
+        for (const m of parser.json.materials) {
+          const tex = m.pbrMetallicRoughness && m.pbrMetallicRoughness.baseColorTexture;
+          if (tex && tex.texCoord === -1) tex.texCoord = 0;
+        }
+      } };
+    });
+    let gltf;
+    if (location.protocol === 'file:') {
+      if (!inline) throw new Error(url + ' 缺少离线副本，请运行 node tools/embed-assets.js');
+      const bin = atob(inline), buf = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+      gltf = await loader.parseAsync(buf.buffer, '');
+    } else {
+      gltf = await loader.loadAsync(url);
+    }
+    gltf.scene.traverse(function (mesh) {
+      if (!mesh.isMesh || !mesh.material.map || mesh.geometry.attributes.uv) return;
+      const geo = mesh.geometry, pos = geo.attributes.position;
+      // 沿最薄的一轴投影，地面铺装取 XZ 面。
+      geo.computeBoundingBox();
+      const size = geo.boundingBox.getSize(new T.Vector3());
+      const axes = ['x', 'z', 'y'].sort((a, b) => size[b] - size[a]);
+      const uv = new T.BufferAttribute(new Float32Array(pos.count * 2), 2);
+      const p = new T.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i).sub(geo.boundingBox.min);
+        uv.setXY(i, p[axes[0]] / size[axes[0]], p[axes[1]] / size[axes[1]]);
+      }
+      geo.setAttribute('uv', uv);
+    });
+    return gltf;
+  };
 
   window.HV.buildGLBHouse = function (scene, url, metaUrl) {
     url = url || HV.assets.house;
@@ -63,89 +101,11 @@
       stats: null
     };
 
-    const loader = new T.GLTFLoader();
-    const metaLoader = new T.FileLoader();
-    metaLoader.setResponseType('text');
-
-    let gltfData = null, metaData = null, failed = false;
-
-    function tryFinish() {
-      if (!gltfData || !metaData) return;
-      build(gltfData, metaData);
-    }
-    function fail(what, err) {
-      if (failed) return;
-      failed = true;
-      house.error = what + '：' + (err && err.message ? err.message : err);
-      console.warn('[GLB]', house.error);
-      showError(house.error);
-    }
-    function showError(msg) {
-      const box = document.getElementById('errbox');
-      if (!box) return;
-      box.innerHTML = msg +
-        '<br>页面依赖 <code>models/house_inline.js</code>（模型内嵌数据，约 7.4 MB）。' +
-        '<br>若该文件缺失，在项目根目录运行：' +
-        '<br><code style="color:#ffd08a">node tools/embed-assets.js</code>' +
-        ' 重新生成即可（需要已有 models/house_optimized.glb）。';
-      box.style.display = 'block';
-    }
-
-    /* ---------------- 加载 ----------------
-       · file:// 双击：浏览器禁止 XHR 读 .glb，所以用 models/house_inline.js 内嵌的
-         base64（普通 <script>，不触发同源检查）→ loader.parse 解析。
-       · http(s)：优先走网络（5.5MB 二进制比 7.4MB base64 快，且能吃到浏览器缓存），
-         失败再回退内嵌数据。 */
-    function b64ToBuffer(s) {
-      const bin = atob(s);
-      const n = bin.length;
-      const u8 = new Uint8Array(n);
-      for (let i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
-      return u8.buffer;
-    }
-
-    function setBar(p) {
-      const b = document.getElementById('loadBar');
-      if (b) b.style.width = p + '%';
-    }
-
-    function loadInline() {
-      setBar(35);
-      loader.parse(b64ToBuffer(window.HV_GLB_B64), '', function (g) {
-        gltfData = g;
-        setBar(75);
-        tryFinish();
-      }, function (e) { fail('模型解析失败', e); });
-    }
-
-    function loadNet() {
-      loader.load(url, function (g) {
-        gltfData = g; tryFinish();
-      }, function (ev) {
-        if (ev && ev.total) setBar(20 + Math.round(ev.loaded / ev.total * 45));
-      }, function (e) {
-        if (window.HV_GLB_B64) {
-          console.warn('[GLB] 网络加载失败，改用内嵌数据');
-          loadInline();
-        } else {
-          fail('模型加载失败', e);
-        }
-      });
-      if (!metaData) {
-        metaLoader.load(metaUrl, function (txt) {
-          try { metaData = JSON.parse(txt); } catch (e) { metaData = null; }
-          tryFinish();
-        }, null, function (e) { fail('语义表加载失败', e); });
-      }
-    }
-
-    // 语义表只有 9 KB，内嵌副本最省事
-    metaData = window.HV_META || null;
-
-    const preferNet = (location.protocol === 'http:' || location.protocol === 'https:');
-    if (preferNet) loadNet();
-    else if (window.HV_GLB_B64) loadInline();
-    else loadNet();
+    const meta = location.protocol === 'file:' ? window.HV_META : new T.FileLoader().setResponseType('json').loadAsync(metaUrl);
+    house.ready = Promise.all([HV.loadModel(url, window.HV_GLB_B64), meta]).then(function ([gltf, data]) {
+      build(gltf, data);
+      document.getElementById('loadBar').style.width = '85%';
+    });
 
     /* ---------------- 组装 ---------------- */
     function build(gltf, meta) {
@@ -326,7 +286,7 @@
           status: 'ok',
           fn: '材质：' + (mn || '—') + '；' + (o.geometry.attributes.position
             ? o.geometry.attributes.position.count : 0) + ' 顶点。',
-          maint: '静态几何，编辑请回到 blender/house_optimized.blend。',
+          maint: '静态几何，编辑请回到 blender/house_archviz_work.blend。',
           loc: p.y > 3.6 ? '二层' : (p.y > -0.2 ? '一层' : '室外')
         };
       });
@@ -339,7 +299,6 @@
 
       house.loaded = true;
       house.glass = glassCount;
-      setBar(95);
       house.stats = {
         meshes: meshes, triangles: Math.round(tris),
         windows: house.windows.length, doors: house.doors.length,
@@ -347,11 +306,6 @@
         missing: miss, groups: Object.keys(found).length, furniture: furnHit
       };
 
-      if (HV.applyLayers) HV.applyLayers();
-      if (HV.ui && HV.ui.toast) {
-        HV.ui.toast('已载入精修模型 · ' + meshes + ' 网格 / ' +
-          Math.round(tris / 1000) + 'k 面');
-      }
       window.dispatchEvent(new CustomEvent('hv:glb-ready', { detail: house.stats }));
     }
 

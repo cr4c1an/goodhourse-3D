@@ -11,8 +11,6 @@
   var HV = (window.HV = window.HV || {});
   if (!T) return;
 
-  var tries = 0;
-
   function rng(seed) {
     var s = seed >>> 0;
     return function () {
@@ -289,15 +287,8 @@
   }
 
   /* ---------------- 布置 ---------------- */
-  function place() {
-    var app = HV.app;
-    if (!app || !HV.siteLoaded) return false;
-    var scene = app.scene;
-    var site = null;
-    scene.traverse(function (o) { if (o.name === 'SITE_BLENDER') site = o; });
-    if (!site) return false;
-    if (HV._vegDone) return true;
-    HV._vegDone = true;
+  HV.placeTrees = function (site) {
+    const scene = HV.app.scene;
 
     // 隐藏破损旧树（保留锚点位置）
     var anchors = [];
@@ -309,7 +300,7 @@
       o.visible = false;
     });
 
-    if (!anchors.length) return true;
+    if (!anchors.length) return;
 
     initMaterials();
     var trees = [];
@@ -353,17 +344,5 @@
     inst.frustumCulled = false;
     scene.add(inst);
 
-    console.log('[vegetation] rebuilt', trees.length, 'trees');
-    return true;
-  }
-
-  function boot() {
-    if (!window.THREE || !HV.app) {
-      if (++tries < 200) return setTimeout(boot, 250);
-      return;
-    }
-    if (place()) return;
-    if (++tries < 200) setTimeout(boot, 250);
-  }
-  boot();
+  };
 })();

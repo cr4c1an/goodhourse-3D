@@ -2,7 +2,7 @@
    curation.js — 家具摆位修正 + 接触阴影（纯 three.js）
    ------------------------------------------------------------
    1) 旋转/微调 GLB 中朝向或间距不合理的家具（不改模型、不改尺寸）
-   2) 给落地家具、人物、树木生成柔和接触阴影，补足“落地感”
+   2) 给落地家具生成柔和接触阴影，补足“落地感”
    ============================================================ */
 (function () {
   'use strict';
@@ -10,8 +10,6 @@
   var HV = (window.HV = window.HV || {});
   if (!T) return;
 
-  var tries = 0;
-  var done = false;
 
   function shadowTexture() {
     var S = 128, c = document.createElement('canvas');
@@ -90,12 +88,6 @@
       });
     });
 
-    // 人物脚下
-    (HV.app.people || []).forEach(function (p) {
-      var pos = p.root.getWorldPosition(new T.Vector3());
-      items.push({ x: pos.x, y: pos.y + 0.01, z: pos.z, w: 0.7, d: 0.7 });
-    });
-
     if (!items.length) return;
     var mat = new T.MeshBasicMaterial({
       map: shadowTexture(), color: 0x000000, transparent: true, opacity: 0.42,
@@ -143,30 +135,10 @@
     });
   }
 
-  function boot() {
-    if (done) return;
-    var house = HV.house;
-    if (!window.THREE || !house || !house.loaded) {
-      if (++tries < 240) return setTimeout(boot, 250);
-      return;
-    }
-    if (!HV.app) {
-      if (++tries < 240) return setTimeout(boot, 250);
-      return;
-    }
-    done = true;
-    try { curateFurniture(); } catch (e) { console.warn('[curation] furniture', e); }
-    try { tuneMaterials(); } catch (e) { console.warn('[curation] materials', e); }
-    // 场地与树木异步到位后再补阴影
-    var waited = 0;
-    (function waitSite() {
-      if (HV.siteLoaded || ++waited > 80) {
-        try { buildContactShadows(); } catch (e) { console.warn('[curation] shadows', e); }
-        return;
-      }
-      setTimeout(waitSite, 250);
-    })();
-    console.log('[curation] furniture + contact shadows ready');
-  }
-  boot();
+  HV.curateHouse = function () {
+    curateFurniture();
+    tuneMaterials();
+    HV.house.root.updateMatrixWorld(true);
+    buildContactShadows();
+  };
 })();

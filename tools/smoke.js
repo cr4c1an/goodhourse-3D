@@ -14,8 +14,7 @@ async function run() {
     const local = pathToFileURL(path.join(root, 'index.html')).href;
     for (const entry of [local, url]) {
       await page.goto(entry + '?quality=preview');
-      await page.waitForFunction(() => window.HV?.house?.loaded && HV.siteLoaded && HV.themes._roomLabels,
-        null, { timeout: 60000 });
+      await page.evaluate(() => window.HV.ready);
       const state = await page.evaluate(() => ({
         site: HV.siteMeshes, house: HV.house.stats, inline: !!(window.HV_GLB_B64 && window.HVSiteData)
       }));

@@ -16,9 +16,9 @@ const VIEWS = ['overview','living','dining','kitchen','bed1','bath1','study','ma
 
   const t0 = Date.now();
   await page.goto(url, { waitUntil: 'load', timeout: 180000 });
-  await page.waitForFunction('window.HV && HV.house && HV.house.loaded && HV.siteLoaded', null, { timeout: 180000 });
+  await page.evaluate(() => window.HV.ready);
   const loadMs = Date.now() - t0;
-  await new Promise(r => setTimeout(r, 1200));
+  await page.waitForSelector("#loading", { state: "hidden" });
 
   const stats = await page.evaluate(() => ({
     stats: HV.house.stats,

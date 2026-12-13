@@ -241,6 +241,8 @@
       }
     }
 
+    HV.lighting.update(day);
+
     // 室内灯随日照强度自动开关
     const need = 1 - day;
     if (TH.active !== 'smart' || !TH.smartManual) {
