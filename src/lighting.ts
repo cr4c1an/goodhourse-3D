@@ -3,16 +3,18 @@
   const T = THREE, HV = window.HV;
   const data = window.HVLightmap;
   const sky = { value: 1 };
+  const lampColor = { value: new T.Color(0xffe8c8) };
   const levels = { value: new Float32Array(data.lamps.length) };
   const pool = [], candidates = [], reflections = [];
   const warm = new T.Color(0xffe8c8);
-  const state = { sky, levels, pool, bound: 0, active: 0, bind, init, update, frame };
+  const state = { sky, levels, lampColor, pool, bound: 0, active: 0, bind, init, update, frame };
   HV.lighting = state;
 
   // RGB 分别存平方根编码的 AO、天空漫反射和室内灯光。保留实时太阳与高光。
   function shade(shader) {
     shader.uniforms.daylight = sky;
     shader.uniforms.lampLevels = levels;
+    shader.uniforms.lampColor = lampColor;
     shader.vertexShader = 'attribute float roomLamp; uniform float lampLevels[' + data.lamps.length + ']; varying float powerK;\n' +
       shader.vertexShader.replace('#include <uv2_vertex>',
         '#include <uv2_vertex>\n powerK = lampLevels[int(roomLamp + 0.5)];');
@@ -20,8 +22,8 @@
       'irradiance += lightMapIrradiance;',
       `vec3 baked = lightMapIrradiance * lightMapIrradiance;
        irradiance += vec3(.93, .96, 1.) * (daylight * (.24 + 1.75 * baked.g));
-       irradiance += vec3(1., .78, .54) * (powerK * 12. * baked.b);`);
-    shader.fragmentShader = 'uniform float daylight; varying float powerK;\n' +
+       irradiance += lampColor * (powerK * 12. * baked.b);`);
+    shader.fragmentShader = 'uniform float daylight; uniform vec3 lampColor; varying float powerK;\n' +
       shader.fragmentShader.replace('#include <lights_fragment_maps>', maps)
         .replace('#include <aomap_fragment>',
           '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= .72 + .28 * baked.r;');
@@ -118,6 +120,8 @@
 
   function frame() {
     const { camera, fire } = HV.app;
+    // 全屋调色开关共用一个色温，局部实时灯和烘焙层必须同色。
+    lampColor.value.copy(HV.house.lamps[0].light.color);
     let used = 0;
     function assign(light, pos, k) {
       if (used === pool.length) return;
@@ -138,7 +142,10 @@
     HV.house.lamps.forEach((l, i) => {
       const k = l.light.intensity / l.base;
       levels.value[i] = !HV.layers.f2 && l.world.y > 4 ? 0 : k;
-      for (const m of l.accents) m.emissiveIntensity = levels.value[i];
+      for (const m of l.accents) {
+        m.emissive.copy(lampColor.value);
+        m.emissiveIntensity = levels.value[i];
+      }
       if (!nearby || k < .01 || (!HV.layers.f2 && l.world.y > 4)) return;
       const d2 = pos.distanceToSquared(l.world);
       if (d2 > 54) return;

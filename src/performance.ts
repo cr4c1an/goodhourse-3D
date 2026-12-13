@@ -30,7 +30,7 @@
 
   const perf = HV.perf = {
     mode, aa: '', configure, resize, frame, render, moving: false, scale: 1,
-    shadowPasses: 0, invalidate, calls: 0, fps: 0, p95: 0
+    shadowPasses: 0, shadowSize: 0, invalidate, calls: 0, fps: 0, p95: 0
   };
   let q, renderer, post, ratio = 0, lastMove = -1000;
   let pending = true, lastShadow = -1000, last = 0, elapsed = 0, frames = [];
@@ -41,7 +41,7 @@
 
   function configure(canvas) {
     const msaa = mode === 'high' || mode === 'ultra';
-    renderer = new T.WebGLRenderer({ canvas, antialias: msaa, powerPreference: 'high-performance' });
+    renderer = new T.WebGLRenderer({ canvas, antialias: msaa, stencil: true, powerPreference: 'high-performance' });
     const gl = renderer.getContext();
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
@@ -54,6 +54,7 @@
     renderer.shadowMap.type = q.detail === 0 ? T.PCFShadowMap : T.PCFSoftShadowMap;
     if (q.detail && !gl.getContextAttributes().antialias) post = makeFXAA();
     perf.aa = post ? 'FXAA' : gl.getContextAttributes().antialias ? 'MSAA' : '关闭';
+    perf.shadowSize = q.shadow;
     resize();
     return renderer;
   }
@@ -97,7 +98,7 @@
         (mode === 'auto' ? '自动 · ' : '') + q.name + '    抗锯齿 ' + perf.aa,
         '实测 ' + perf.fps.toFixed(1) + ' FPS    P95 ' + perf.p95.toFixed(1) + ' ms',
         '画布 ' + c.width + ' × ' + c.height + (perf.moving ? '  移动中' : ''),
-        '绘制 ' + perf.calls + ' 次    阴影更新 ' + perf.shadowPasses + ' 次',
+        '绘制 ' + perf.calls + ' 次    阴影 ' + perf.shadowSize + '² · ' + perf.shadowPasses + ' 次',
         '动态灯 ' + HV.lighting.active + ' / ' + q.lights + '    烘焙 ' + HV.lighting.bound + ' 件',
         '树木 近 / 中 / 远    ' + (HV.treeCounts || []).join(' / '),
         '按 P 或点击 FPS 收起'
@@ -107,7 +108,29 @@
     frames = [];
   }
 
-  function invalidate() { pending = true; }
+  // 只有连续的光照/遮挡变化才降低阴影分辨率。缓存两个目标，避免来回分配显存。
+  const targets = new Map<number, import('three').WebGLRenderTarget>();
+  let changedAt = -1000, burst = 0;
+  function invalidate() {
+    const now = performance.now();
+    if (now - changedAt > 230) burst = 0;
+    if (now - changedAt > 5) burst++;
+    changedAt = now;
+    pending = true;
+  }
+
+  function shadowBudget(now: number) {
+    const rapid = adaptive && burst > 2 && now - changedAt < 230;
+    const size = rapid ? [1024, 1024, 1536, 2048][q.detail] : q.shadow;
+    if (size === perf.shadowSize) return;
+    const shadow = HV.app.sun.shadow;
+    if (shadow.map) targets.set(perf.shadowSize, shadow.map);
+    shadow.map = targets.get(size) || null;
+    shadow.mapSize.set(size, size);
+    perf.shadowSize = size;
+    pending = true;
+    lastShadow = -1000;
+  }
 
   function frame(camera) {
     const now = performance.now();
@@ -123,6 +146,7 @@
       resize();
     }
     sample(now);
+    shadowBudget(now);
     // 动画中限制刷新频率，停止后仍会消费最后一次失效请求。
     if (pending && now - lastShadow >= [100, 83, 67, 50][q.detail]) {
       renderer.shadowMap.needsUpdate = true;
@@ -145,7 +169,7 @@
 
   // 只平滑亮度突变的边缘。用线性渲染目标，最终输出时只做一次 sRGB 转换。
   function makeFXAA() {
-    const target = new T.WebGLRenderTarget(1, 1);
+    const target = new T.WebGLRenderTarget(1, 1, { stencilBuffer: true });
     const step = new T.Vector2();
     const scene = new T.Scene(), camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const material = new T.ShaderMaterial({

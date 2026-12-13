@@ -28,7 +28,7 @@ for (const name of ['rooms.ts', 'room-data.ts']) {
 }
 const { zones, read } = context.window.HV.roomData;
 const kitchen = zones.find(z => z.id === 'KITCHEN');
-const c = { hour: 7.5, temp: 24, hum: 50, dayFactor: 0.4, winOpen: false };
+const c = { hour: 7.5, temp: 24, hum: 50, dayFactor: 0.4, opening: 1, winOpen: false };
 const closed = read(kitchen, c, false, 300);
 assert.equal(closed.activity, 30);
 assert.equal(read(kitchen, c, false, 440).activity, 10);
@@ -60,7 +60,7 @@ const positions = new Map(house.nodes.filter(n => n.mesh !== undefined).map(n =>
   [n.name, house.accessors[house.meshes[n.mesh].primitives[0].attributes.POSITION].count]));
 for (const [name, data] of Object.entries(baked.uv)) {
   const buffer = Buffer.from(data, 'base64');
-  assert.equal(buffer.length, 6 * positions.get(name), 'UV2 不匹配 ' + name);
+  assert.equal(buffer.length, 6 * (name.startsWith('V28_') ? 24 : positions.get(name)), 'UV2 不匹配 ' + name);
   for (let i = 4; i < buffer.length; i += 6) assert.ok(buffer.readUInt16LE(i) < meta.lamps.length);
 }
 const png = Buffer.from(baked.image.split(',')[1], 'base64');

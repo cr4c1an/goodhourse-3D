@@ -1,17 +1,16 @@
-"""Blender 4.5 · 静态建筑光照图。只依赖 GLB、语义表及 Blender 自带的 numpy。"""
+"""Blender 4.5 · 静态建筑光照图。用 tools/export-shell.cjs 导出的世界坐标烘焙。"""
 import argparse
 import base64
 import json
-import struct
 import sys
 from pathlib import Path
 
 import bpy
 import numpy as np
-from mathutils import Matrix, Quaternion, Vector
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--models', type=Path, default=Path('models'))
+parser.add_argument('--shell', type=Path, default=Path('export/shell.json'))
 parser.add_argument('--output', type=Path, default=Path('export/lightmap.js'))
 parser.add_argument('--size', type=int, default=2048)
 parser.add_argument('--samples', type=int, default=64)
@@ -19,76 +18,19 @@ parser.add_argument('--gpu', action='store_true')
 args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
 size = args.size
 args.output.parent.mkdir(parents=True, exist_ok=True)
-raw = (args.models / 'house_optimized.glb').read_bytes()
-length = struct.unpack_from('<I', raw, 12)[0]
-gltf = json.loads(raw[20:20 + length])
+model_size = (args.models / 'house_optimized.glb').stat().st_size
 meta = json.loads((args.models / 'house_meta.json').read_text(encoding='utf8'))
-nodes = gltf['nodes']
-
-
-def accessor(i):
-    a = gltf['accessors'][i]
-    view = gltf['bufferViews'][a['bufferView']]
-    dim = {'SCALAR': 1, 'VEC3': 3}[a['type']]
-    dtype = {5121: 'u1', 5123: '<u2', 5125: '<u4', 5126: '<f4'}[a['componentType']]
-    start = 28 + length + view.get('byteOffset', 0) + a.get('byteOffset', 0)
-    return np.ndarray((a['count'], dim), dtype, raw, start,
-                      strides=(view.get('byteStride', np.dtype(dtype).itemsize * dim), np.dtype(dtype).itemsize))
-
-
-# 沿原始节点树计算世界坐标，顶点顺序与 GLTFLoader 一致，避免二次导出时错绑。
-world = {}
-
-
-def walk(i, parent):
-    node = nodes[i]
-    x, y, z, w = node.get('rotation', (0, 0, 0, 1))
-    local = Matrix.LocRotScale(Vector(node.get('translation', (0, 0, 0))),
-                               Quaternion((w, x, y, z)), Vector(node.get('scale', (1, 1, 1))))
-    if 'matrix' in node:
-        local = Matrix(np.array(node['matrix']).reshape(4, 4).T)
-    world[i] = parent @ local
-    for j in node.get('children', []):
-        walk(j, world[i])
-
-
-for root in gltf['scenes'][gltf.get('scene', 0)]['nodes']:
-    walk(root, Matrix.Identity(4))
-
-lamps = [next(i for i, n in enumerate(nodes) if n['name'][:6] == l['node'][:6]) for l in meta['lamps']]
-lamp_pos = np.array([world[i].translation[:] for i in lamps])
-lamp_pos[:, 1] -= 0.19
+shell = json.loads(args.shell.read_text(encoding='utf8'))
+lamp_pos = np.asarray(shell['lamps'])
 verts, faces, charts, records = [], [], [], []
-mats = {'stone', 'stucco', 'stuccoWarm', 'wallIn', 'white', 'slab', 'floorWood',
-        'floorBath', 'floorTile', 'concrete', 'roof', 'roofDeck', 'woodPlain', 'woodDark'}
 
-
-def collect(i):
-    node = nodes[i]
-    if node['name'].startswith(('HVW', 'HVD', 'HVC', 'HVL', 'HVP')):
-        return
-    for child in node.get('children', []):
-        collect(child)
-    if 'mesh' not in node:
-        return
-    p = gltf['meshes'][node['mesh']]['primitives'][0]
-    if 'material' not in p or gltf['materials'][p['material']]['name'].removesuffix('_WEB') not in mats:
-        return
-    attrs = p['attributes']
-    xyz = accessor(attrs['POSITION'])
-    if len(xyz) not in (24, 36):  # 建筑板件和台阶，面间已断开法线
-        return
-    mat = np.array(world[i])
-    points = xyz @ mat[:3, :3].T + mat[:3, 3]
-    normal = accessor(attrs['NORMAL']) @ np.linalg.inv(mat[:3, :3])
-    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+for node in shell['surfaces']:
+    points = np.asarray(node['points'])
+    normal = np.asarray(node['normals'])
     offset = len(verts)
     verts.extend(points)
-    idx = accessor(p['indices']).astype(int).reshape(-1, 3)
-    if np.linalg.det(mat[:3, :3]) < 0:
-        idx = idx[:, ::-1]
-    faces.extend((idx + offset).tolist())
-    records.append((node['name'], offset, len(xyz)))
+    faces.extend((np.asarray(node['faces']) + offset).tolist())
+    records.append((node['name'], offset, len(points)))
     # 每个平面独立展开，共面三角形共享岛，位置与原 UV 无关。
     _, group = np.unique(normal.round(4), axis=0, return_inverse=True)
     for k in range(group.max() + 1):
@@ -102,10 +44,6 @@ def collect(i):
             uv, extent = uv[:, ::-1], extent[::-1]
         charts.append((extent, take + offset, uv / np.maximum(extent, 1e-7)))
 
-
-for i, node in enumerate(nodes):
-    if node['name'] in ('F1', 'F2', 'FACADE', 'ROOF', 'STAIR'):
-        collect(i)
 
 charts.sort(key=lambda c: (-c[0][1], -c[0][0]))
 uv2 = np.zeros((len(verts), 2))
@@ -224,7 +162,7 @@ weights = np.array([1, 1.25, 1])
 nearest = np.linalg.norm((np.array(verts)[:, None, :] - lamp_pos) * weights, axis=2).argmin(axis=1)
 data = np.column_stack((np.rint(uv2 * 65535), nearest)).astype('<u2')
 encode = lambda b: base64.b64encode(b).decode('ascii')
-result = dict(size=size, samples=args.samples, bytes=len(raw), lamps=[l['room'] for l in meta['lamps']],
+result = dict(size=size, samples=args.samples, bytes=model_size, lamps=[l['room'] for l in meta['lamps']],
               uv={name: encode(data[start:start + n].tobytes()) for name, start, n in records},
               image='data:image/png;base64,' + encode(dest.read_bytes()))
 args.output.write_text('window.HVLightmap = ' + json.dumps(result, separators=(',', ':')) + ';\n', encoding='utf8')
