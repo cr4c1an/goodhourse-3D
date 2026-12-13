@@ -7,7 +7,7 @@
 <title>好房子 · 三维可视化系统 | 现代简约住宅</title>
 <link rel="stylesheet" href="src/style.css" />
 <style>
-/* ---------- 建筑摄影实景图集（内嵌，单文件） ---------- */
+/* ---------- 住宅图集（内嵌，单文件） ---------- */
 #gallery{
   position:fixed;inset:0;z-index:80;display:none;flex-direction:column;
   background:radial-gradient(120% 90% at 50% 0%,rgba(20,25,33,.975),rgba(5,7,10,.985));
@@ -158,9 +158,9 @@ window.addEventListener('error', function (e) {
   <div class="topbar">
     <button class="chip" id="guideButton">▶　家庭的一天</button>
     <button class="chip" id="toolsButton">建筑工具</button>
-    <button class="chip g-entry" id="btnGalleryTop" title="建筑摄影实景图集（13 张 Cycles 渲染）">
+    <button class="chip g-entry" id="btnGalleryTop" title="住宅图集（实时场景与早期设计）">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5h3.2L9 6h6l1.8 2.5H20V19H4z"/><circle cx="12" cy="13.2" r="3.1"/></svg>
-      实景图集 <b>13</b>
+      实景图集 <b></b>
     </button>
     <div class="chip live"><i class="pulse"></i> 数字孪生 · 模拟中</div>
     <div class="chip" id="clock" title="模拟时间">--:--</div>
@@ -211,7 +211,7 @@ window.addEventListener('error', function (e) {
       <span>环绕</span>
     </button>
     <div class="rail-sep"></div>
-    <button class="rail-btn tool" id="btnGallery" title="建筑摄影实景图集">
+    <button class="rail-btn tool" id="btnGallery" title="住宅图集">
       <svg viewBox="0 0 24 24"><path d="M4 8.5h3.2L9 6h6l1.8 2.5H20V19H4z"/><circle cx="12" cy="13.2" r="3.1"/></svg>
       <span>实景</span>
     </button>
@@ -271,19 +271,20 @@ window.addEventListener('error', function (e) {
     <div class="load-bar"><i id="loadBar"></i></div>
   </div>
 
-  <!-- 建筑摄影实景图集（与三维场景一体的内嵌视图） -->
-  <section id="gallery" aria-hidden="true" aria-label="建筑摄影实景图集">
+  <!-- 住宅图集（与三维场景一体的内嵌视图） -->
+  <section id="gallery" aria-hidden="true" aria-label="住宅图集">
     <header class="g-head">
       <div class="g-title">
-        <p class="g-eyebrow">Cycles · 1280×800 · 110 SPP · GPU OptiX</p>
-        <h2>建筑摄影实景图集</h2>
-        <p class="g-sub">13 张成图 · 晴天 / 阴天 / 黄昏 · 点击查看大图，← → 切换</p>
+        <p class="g-eyebrow">WebGL　/　Cycles</p>
+        <h2>住宅图集</h2>
+        <p class="g-sub">实时画面与早期设计效果图 · 点击放大，← → 切换</p>
       </div>
       <div class="g-tabs" id="gTabs">
-        <button class="g-tab active" data-cat="all">全部 <b>13</b></button>
-        <button class="g-tab" data-cat="ext">室外 <b>7</b></button>
-        <button class="g-tab" data-cat="int">室内 <b>5</b></button>
-        <button class="g-tab" data-cat="land">景观 <b>1</b></button>
+        <button class="g-tab active" data-cat="all">全部 <b></b></button>
+        <button class="g-tab" data-cat="live">实时场景 <b></b></button>
+        <button class="g-tab" data-cat="ext">室外 <b></b></button>
+        <button class="g-tab" data-cat="int">室内 <b></b></button>
+        <button class="g-tab" data-cat="land">景观 <b></b></button>
       </div>
       <button class="g-close" id="gClose" aria-label="关闭图集">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>

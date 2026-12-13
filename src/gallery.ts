@@ -3,19 +3,26 @@
    ============================================================ */
 (function () {
   var DATA = [
-    { t:'正立面 45°', cat:'ext', env:'晴天', e:'sun', img:'renders/exterior/E01_front34_day.jpg', th:'renders/exterior/E01_front34_day.jpg' },
-    { t:'正立面', cat:'ext', env:'晴天', e:'sun', img:'renders/exterior/E02_front_elev.jpg', th:'renders/exterior/E02_front_elev.jpg' },
-    { t:'入口近景', cat:'ext', env:'晴天', e:'sun', img:'renders/exterior/E03_entry_day.jpg', th:'renders/exterior/E03_entry_day.jpg' },
-    { t:'背立面 45°', cat:'ext', env:'晴天', e:'sun', img:'renders/exterior/E04_rear34_day.jpg', th:'renders/exterior/E04_rear34_day.jpg' },
-    { t:'庭院', cat:'land', env:'晴天', e:'sun', img:'renders/exterior/E05_courtyard_day.jpg', th:'renders/exterior/E05_courtyard_day.jpg' },
-    { t:'鸟瞰', cat:'ext', env:'晴天', e:'sun', img:'renders/exterior/E06_aerial_day.jpg', th:'renders/exterior/E06_aerial_day.jpg' },
-    { t:'正立面 45°', cat:'ext', env:'黄昏', e:'dusk', img:'renders/exterior/E07_front34_sunset.jpg', th:'renders/exterior/E07_front34_sunset.jpg' },
-    { t:'正立面 45°', cat:'ext', env:'阴天', e:'cloud', img:'renders/exterior/E08_front34_cloudy.jpg', th:'renders/exterior/E08_front34_cloudy.jpg' },
-    { t:'客厅', cat:'int', env:'晴天', e:'sun', img:'renders/interior/I01_living.jpg', th:'renders/interior/I01_living.jpg' },
-    { t:'餐厅', cat:'int', env:'晴天', e:'sun', img:'renders/interior/I02_dining.jpg', th:'renders/interior/I02_dining.jpg' },
-    { t:'厨房', cat:'int', env:'晴天', e:'sun', img:'renders/interior/I03_kitchen.jpg', th:'renders/interior/I03_kitchen.jpg' },
-    { t:'一层卧室', cat:'int', env:'晴天', e:'sun', img:'renders/interior/I04_bedroom.jpg', th:'renders/interior/I04_bedroom.jpg' },
-    { t:'卫生间', cat:'int', env:'晴天', e:'sun', img:'renders/interior/I05_bathroom.jpg', th:'renders/interior/I05_bathroom.jpg' }
+    { t:'住宅与前庭', cat:'live', env:'上午', e:'sun', img:'renders/live/overview.jpg' },
+    { t:'无障碍通行', cat:'live', env:'清晨', e:'sun', img:'renders/live/access.jpg' },
+    { t:'客厅采光', cat:'live', env:'上午', e:'sun', img:'renders/live/living.jpg' },
+    { t:'蓄水池剖面', cat:'live', env:'雨天', e:'cloud', img:'renders/live/water.jpg' },
+    { t:'西侧庭院', cat:'live', env:'黄昏', e:'dusk', img:'renders/live/garden.jpg' },
+    { t:'门廊照明', cat:'live', env:'傍晚', e:'dusk', img:'renders/live/entry.jpg' },
+    { t:'客厅观影', cat:'live', env:'夜间', e:'dusk', img:'renders/live/lights.jpg' },
+    { t:'正立面 45°', cat:'ext', env:'晴天', e:'sun', img:'renders/exterior/E01_front34_day.jpg' },
+    { t:'正立面', cat:'ext', env:'晴天', e:'sun', img:'renders/exterior/E02_front_elev.jpg' },
+    { t:'入口近景', cat:'ext', env:'晴天', e:'sun', img:'renders/exterior/E03_entry_day.jpg' },
+    { t:'背立面 45°', cat:'ext', env:'晴天', e:'sun', img:'renders/exterior/E04_rear34_day.jpg' },
+    { t:'庭院', cat:'land', env:'晴天', e:'sun', img:'renders/exterior/E05_courtyard_day.jpg' },
+    { t:'鸟瞰', cat:'ext', env:'晴天', e:'sun', img:'renders/exterior/E06_aerial_day.jpg' },
+    { t:'正立面 45°', cat:'ext', env:'黄昏', e:'dusk', img:'renders/exterior/E07_front34_sunset.jpg' },
+    { t:'正立面 45°', cat:'ext', env:'阴天', e:'cloud', img:'renders/exterior/E08_front34_cloudy.jpg' },
+    { t:'客厅', cat:'int', env:'晴天', e:'sun', img:'renders/interior/I01_living.jpg' },
+    { t:'餐厅', cat:'int', env:'晴天', e:'sun', img:'renders/interior/I02_dining.jpg' },
+    { t:'厨房', cat:'int', env:'晴天', e:'sun', img:'renders/interior/I03_kitchen.jpg' },
+    { t:'一层卧室', cat:'int', env:'晴天', e:'sun', img:'renders/interior/I04_bedroom.jpg' },
+    { t:'卫生间', cat:'int', env:'晴天', e:'sun', img:'renders/interior/I05_bathroom.jpg' }
   ];
 
   var gallery = document.getElementById('gallery');
@@ -30,6 +37,12 @@
   var idx     = 0;
   var cat     = 'all';
 
+  btnTop.querySelector('b').textContent = String(DATA.length);
+  document.querySelectorAll<HTMLElement>('#gTabs [data-cat]').forEach(tab => {
+    const key = tab.dataset.cat;
+    tab.querySelector('b').textContent = String(key === 'all' ? DATA.length : DATA.filter(d => d.cat === key).length);
+  });
+
   function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
@@ -38,19 +51,21 @@
     shown = cat === 'all' ? DATA.slice() : DATA.filter(function (d) { return d.cat === cat; });
     grid.innerHTML = shown.map(function (d, i) {
       return '<button class="g-card" data-i="' + i + '" style="animation-delay:' + Math.min(i * 26, 260) + 'ms">' +
-        '<img loading="lazy" src="' + d.th + '" alt="' + esc(d.t + ' · ' + d.env) + '">' +
+        '<img loading="lazy" src="' + d.img + '" alt="' + esc(d.t + ' · ' + d.env) + '">' +
         '<span class="g-meta"><span>' + esc(d.t) + '</span>' +
-        '<span class="g-tag ' + d.e + '">' + esc(d.env) + '</span></span></button>';
+        '<span class="g-tag ' + d.e + '">' + (d.cat === 'live' ? '实时' : '设计') + ' · ' + esc(d.env) + '</span></span></button>';
     }).join('');
   }
 
   function openViewer(i) {
     idx = (i + shown.length) % shown.length;
     var d = shown[idx];
+    const meta = (d.cat === 'live' ? '实时场景' : '早期设计 · Cycles') + ' · ' + d.env + ' · ' + (idx + 1) + ' / ' + shown.length;
+    gMeta.textContent = meta;
+    gImage.onload = () => { gMeta.textContent = meta + ' · ' + gImage.naturalWidth + ' × ' + gImage.naturalHeight; };
     gImage.src = d.img;
     gImage.alt = d.t + ' · ' + d.env;
     gCap.textContent = d.t;
-    gMeta.textContent = d.env + ' · ' + (idx + 1) + ' / ' + shown.length + ' · 1920×1080 · 128 SPP';
     viewer.classList.add('open');
     viewer.setAttribute('aria-hidden', 'false');
     [idx - 1, idx + 1].forEach(function (n) {

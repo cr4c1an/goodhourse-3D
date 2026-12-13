@@ -226,7 +226,11 @@ async function run() {
     await page.locator('#btnGalleryTop').click();
     await page.keyboard.press('w');
     assert.equal(await page.locator('#btnWalk').getAttribute('aria-pressed'), 'false');
-    await page.locator('#gGrid img').first().evaluate(img => img.decode());
+    await page.locator('#gTabs [data-cat=live]').click();
+    assert.equal(await page.locator('#gGrid img').count(), 7);
+    await page.locator('#gGrid button').first().click();
+    await page.locator('#gImage').evaluate(img => img.decode());
+    await page.waitForFunction(() => document.getElementById('gMeta').textContent.includes('1600 × 900'));
     assert.deepEqual(errs, []);
     console.log('通过 · 呼叫、开窗、雨水、影音、图集');
 
