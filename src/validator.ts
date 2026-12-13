@@ -296,17 +296,17 @@
     const r = HV.app && HV.app.renderer, sun = HV.app && HV.app.sun;
     if (!r || !sun) return null;
     const cam = sun.shadow.camera;
-    const span = cam.right - cam.left;
+    const w = cam.right - cam.left, h = cam.top - cam.bottom;
+    const dx = w / sun.shadow.mapSize.x, dy = h / sun.shadow.mapSize.y;
     return {
       mapSize: sun.shadow.mapSize.x,
-      cover: span + 'm',
-      texel: +(span / sun.shadow.mapSize.x * 1000).toFixed(1) + 'mm',
+      cover: w.toFixed(2) + ' × ' + h.toFixed(2) + ' m',
+      texel: (dx * 1000).toFixed(2) + ' × ' + (dy * 1000).toFixed(2) + ' mm',
       bias: sun.shadow.bias,
       normalBias: sun.shadow.normalBias,
       type: r.shadowMap.type,
       note: (function () {
-        const t = span / sun.shadow.mapSize.x;
-        const k = sun.shadow.normalBias / t;
+        const k = sun.shadow.normalBias / Math.max(dx, dy);
         if (k > 2.5) return 'normalBias ≈ ' + k.toFixed(1) + ' texel，偏大：墙脚容易漏光/漂移';
         if (k < 0.4) return 'normalBias ≈ ' + k.toFixed(1) + ' texel，偏小：浅角度易出 shadow acne';
         return 'normalBias ≈ ' + k.toFixed(1) + ' texel，在合理范围';

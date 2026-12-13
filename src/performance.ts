@@ -34,7 +34,7 @@
   };
   let q, renderer, post, ratio = 0, lastMove = -1000;
   let pending = true, lastShadow = -1000, last = 0, elapsed = 0, frames = [];
-  let over = 0, under = 0;
+  let over = 0, under = 0, retryAt = 0;
   document.addEventListener('visibilitychange', () => { last = 0; });
   const position = new T.Vector3(), orientation = new T.Quaternion();
   let fov = 0;
@@ -61,8 +61,9 @@
 
   function resize() {
     const cap = Math.sqrt(q.pixels / (innerWidth * innerHeight));
-    const motion = adaptive && perf.moving ? [0.82, 0.84, 0.9, 1][q.detail] : 1;
-    const next = Math.min(devicePixelRatio || 1, cap) * perf.scale * motion;
+    // 高画质只根据实测负载调尺寸，平移或旋转本身不再触发降采样。
+    const motion = adaptive && perf.moving ? [.82, .84, 1, 1][q.detail] : 1;
+    const next = Math.min(cap, Math.min(devicePixelRatio || 1, cap) * perf.scale * motion);
     if (ratio === next && renderer.domElement.width === Math.floor(innerWidth * next) &&
         renderer.domElement.height === Math.floor(innerHeight * next)) return;
     ratio = next;
@@ -83,9 +84,24 @@
     perf.p95 = frames[Math.floor(.95 * frames.length)];
     const target = q.detail === 0 ? 33 : 23;
     const median = frames[frames.length >> 1];
-    over = median > target * 1.12 ? over + 1 : 0;
-    under = median < target * .86 ? under + 1 : 0;
-    if (adaptive && q.detail !== 3 && (over >= 2 || under >= 3)) {
+    const ultra = q.detail === 3;
+    const slow = ultra ? median > 22 || perf.p95 > 36 : median > target * 1.12;
+    over = slow ? over + 1 : 0;
+    under = median < target * .86 && (!ultra || perf.p95 < 22) ? under + 1 : 0;
+    // 极致档逐级超采样，仍遵守原有像素预算。连续两轮慢帧就回到初始分辨率并延迟重试。
+    if (adaptive && ultra) {
+      const cap = Math.sqrt(q.pixels / (innerWidth * innerHeight)) / (devicePixelRatio || 1);
+      const boost = cap >= 1.25 ? 1.25 : cap >= 1.1 ? 1.1 : 1;
+      if (over >= 2 && perf.scale > 1) {
+        perf.scale = 1;
+        retryAt = now + 10000;
+        resize();
+      } else if (under >= 4 && now >= retryAt && perf.scale < boost) {
+        perf.scale = Math.min(boost, perf.scale === 1 ? 1.1 : 1.25);
+        under = 0;
+        resize();
+      }
+    } else if (adaptive && (over >= 2 || under >= 3)) {
       const step = over >= 2 ? -0.1 : 0.05;
       const min = [0.65, 0.7, 0.8][q.detail];
       perf.scale = Math.max(min, Math.min(1, +(perf.scale + step).toFixed(2)));
@@ -132,6 +148,43 @@
     lastShadow = -1000;
   }
 
+  // 庭院地坪、主体和地下设备分别投影，避免把整片草坪都按屋顶高度计算。
+  // 光源及其目标均为场景直接子节点，视锥与观察相机无关。
+  const volumes = [
+    new T.Box3(new T.Vector3(-15.5, -1.6, -8.2), new T.Vector3(15.6, 1.2, 17.35)),
+    new T.Box3(new T.Vector3(-7.1, -.6, -5.5), new T.Vector3(7.1, 9.5, 6.5)),
+    new T.Box3(new T.Vector3(7.5, -2.6, 1.5), new T.Vector3(12, 2, 6))
+  ];
+  const coverage = new T.Box3(), projected = new T.Box3(), crown = new T.Sphere();
+  function fitShadow(sun: import('three').DirectionalLight) {
+    const shadow = sun.shadow, cam = shadow.camera;
+    cam.position.copy(sun.position);
+    cam.lookAt(sun.target.position);
+    cam.updateMatrixWorld();
+    const view = cam.matrixWorldInverse;
+    coverage.makeEmpty();
+    for (const volume of volumes) coverage.union(projected.copy(volume).applyMatrix4(view));
+    for (const tree of HV.trees) {
+      crown.copy(tree.lod.sphere).applyMatrix4(tree.matrixWorld);
+      crown.center.applyMatrix4(view);
+      coverage.union(crown.getBoundingBox(projected));
+    }
+    // 留出滤波边缘，将场景原点对齐纹素。法线与深度偏移都按当前世界空间纹素尺寸换算。
+    const { min, max } = coverage.expandByScalar(.6);
+    const dx = (max.x - min.x) / shadow.mapSize.x, dy = (max.y - min.y) / shadow.mapSize.y;
+    cam.left = Math.round(min.x / dx) * dx;
+    cam.bottom = Math.round(min.y / dy) * dy;
+    cam.right = cam.left + dx * shadow.mapSize.x;
+    cam.top = cam.bottom + dy * shadow.mapSize.y;
+    cam.near = -max.z;
+    cam.far = -min.z;
+    cam.updateProjectionMatrix();
+    const texel = Math.max(dx, dy);
+    shadow.normalBias = .9 * texel;
+    shadow.bias = -.35 * texel / (cam.far - cam.near);
+  }
+
+  let night = false;
   function frame(camera) {
     const now = performance.now();
     if (last && (position.distanceToSquared(camera.position) > .00001 ||
@@ -146,9 +199,20 @@
       resize();
     }
     sample(now);
+    const sun = HV.app.sun;
+    const dark = sun.intensity === 0;
+    // 入夜后只保留一次完整贴图。日出时即使夜间有连续动画也立即按完整精度重绘。
+    if (dark && night) return;
+    if (night !== dark) {
+      night = dark;
+      burst = 0;
+      lastShadow = -1000;
+      pending = true;
+    }
     shadowBudget(now);
     // 动画中限制刷新频率，停止后仍会消费最后一次失效请求。
     if (pending && now - lastShadow >= [100, 83, 67, 50][q.detail]) {
+      fitShadow(sun);
       renderer.shadowMap.needsUpdate = true;
       lastShadow = now;
       pending = false;

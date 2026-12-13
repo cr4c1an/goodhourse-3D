@@ -64,10 +64,6 @@ export function start() {
   sun.castShadow = true;
   const resolution = HV.quality.shadow;
   sun.shadow.mapSize.set(resolution, resolution);
-  Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 110 });
-  sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.bias = -0.00016;
-  sun.shadow.normalBias = [0.035, 0.021, 0.021, 0.012][HV.quality.detail];
   scene.add(sun);
   scene.add(sun.target);
 
@@ -297,7 +293,9 @@ export function start() {
     HV.perf.frame(camera);
     HV.batches.update(camera);
     HV.updateTrees(camera);
+    HV.batches.culling.update(camera);
     HV.perf.render(scene, camera);
+    HV.batches.culling.restore();
     if (pendingMove) updateHover(pendingMove);
 
     fpsAcc += dt; fpsN++;

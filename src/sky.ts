@@ -63,6 +63,8 @@ export function atmosphere() {
         #include <encodings_fragment>
       }`
   }));
+  // 先写房屋和地景的深度，再给仍可见的天空像素计算云层与太阳。
+  sky.renderOrder = 1000;
   sky.frustumCulled = false;
   const starGeo = new T.BufferGeometry();
   const points = new Float32Array(700 * 3);

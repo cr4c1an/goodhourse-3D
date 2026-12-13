@@ -1,4 +1,6 @@
-/* 同一楼层、同一材质的静态网格只提交一次。保留原节点供拾取和空间检查。 */
+import { cameraCulling } from './visibility';
+
+/* 在同一区域内按材质合并静态网格。保留原节点供拾取和空间检查。 */
 (function () {
   const T = THREE, HV = window.HV;
 
@@ -57,8 +59,11 @@
 
   HV.batchHouse = function (house) {
     const fixedGroups = new Set<import('three').Group>(Object.values(house.groups));
+    // 窗框只和同一扇窗的零件合并，保留开合枢轴。光伏发电仍由原始 20 块板采样。
+    const windows = house.windows.map(w => w.hinge || w.panel);
+    for (const group of [...windows, house.devices.pv]) fixedGroups.add(group);
     const dynamic = new Set([
-      ...(HV.spatial?.dynamic || []), ...house.windows.map(w => w.hinge || w.panel), ...house.doors.map(d => d.hinge),
+      ...(HV.spatial?.dynamic || []), ...windows, ...house.doors.map(d => d.hinge),
       ...house.lamps.map(l => l.group), ...house.comps.map(c => c.obj), house.devices.pv
     ]);
     const batches = [], originals = [], small = [];
@@ -77,17 +82,30 @@
         o.children.forEach(collect);
       }
       parent.children.forEach(collect);
-      for (const parts of materials.values()) {
-        if (parts.length < 3) continue;
-        const batch = merge(parent, parts);
-        if ((parent === house.groups.gF1 || parent === house.groups.gF2) &&
-            /^(book_|leaf_|stem_|soil_|paper_|frame_|art_|metal_brass|lamp_bulb)/i.test(batch.material.name)) {
-          small.push({ batch, parts });
-          batch.castShadow = false;
-          parts.forEach(o => { o.castShadow = false; });
+      const furniture = parent === house.groups.gF1 || parent === house.groups.gF2;
+      for (const group of materials.values()) {
+        if (group.length < 3) continue;
+        // 高面数的家具按平面分区，不让一个房间的物品拖着整层参加绘制。
+        const tiles = new Map<number, import('three').Mesh[]>();
+        const split = furniture && group.reduce((sum, o) => sum + o.geometry.index.count, 0) >= 3600;
+        for (const o of group) {
+          const e = o.matrixWorld.elements;
+          const id = split ? Number(e[12] > 0) + 2 * Number(e[14] > 0) : 0;
+          if (!tiles.has(id)) tiles.set(id, []);
+          tiles.get(id).push(o);
         }
-        batches.push(batch);
-        originals.push(...parts);
+        for (const parts of tiles.values()) {
+          if (parts.length === 1) continue;
+          const batch = merge(parent, parts);
+          if (furniture &&
+              /^(book_|leaf_|stem_|soil_|paper_|frame_|art_|metal_brass|lamp_bulb)/i.test(batch.material.name)) {
+            small.push({ batch, parts });
+            batch.castShadow = false;
+            parts.forEach(o => { o.castShadow = false; });
+          }
+          batches.push(batch);
+          originals.push(...parts);
+        }
       }
     }
     // 三千多个节点中，只有铰链、设备、灯具等子树需要每帧更新局部矩阵。
@@ -121,6 +139,8 @@
       fineDetail();
     }
     enable(true);
-    return { originals: originals.length, batches: batches.length, enable, update, get far() { return far; } };
+    house.root.updateMatrixWorld(true);
+    const culling = cameraCulling(house, dynamic);
+    return { originals: originals.length, batches: batches.length, enable, update, culling, get far() { return far; } };
   };
 })();

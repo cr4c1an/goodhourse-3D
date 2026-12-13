@@ -184,7 +184,6 @@
         m.transparent = true;
         m.opacity = /frost/i.test(m.name) ? .54 : /tint/i.test(m.name) ? .32 : .17;
         m.depthWrite = false;
-        m.forceSinglePass = true;
       }
       if ((detail < 2 && simple) || (detail === 0 && props)) {
         const cheap = new T.MeshLambertMaterial({
@@ -225,7 +224,8 @@
 
   function tuneMaterials() {
     var seen = {};
-    const aniso = HV.quality.detail >= 2 ? Math.min(4, HV.app.renderer.capabilities.getMaxAnisotropy()) : 1;
+    const aniso = HV.quality.detail >= 2 ?
+      Math.min(HV.quality.detail === 3 ? 16 : 8, HV.app.renderer.capabilities.getMaxAnisotropy()) : 1;
     HV.house.root.traverse(function (o) {
       if (!o.isMesh) return;
       var mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -236,7 +236,7 @@
         var n = (m.name || '').toLowerCase();
         if (/glass/.test(n)) {
           m.envMapIntensity = 2.1;
-          if (m.roughness !== undefined) m.roughness = Math.min(m.roughness, 0.08);
+          if (!n.includes('frost') && m.roughness !== undefined) m.roughness = Math.min(m.roughness, 0.08);
         } else if (/metal|steel|chrome|brass/.test(n)) {
           m.envMapIntensity = 1.35;
         }

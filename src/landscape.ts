@@ -6,6 +6,21 @@ export function seeded(seed: number) {
   return () => (seed = seed * 16807 % 2147483647) / 2147483647;
 }
 
+// 多重采样时让透明纹理的叶缘覆盖部分子样本，远近都保留原来的裁切中心。
+// r147 的不透明默认分支会把输出 alpha 写成 1，因此这里单独关闭颜色混合。
+export function leafCoverage(material: T.Material) {
+  if (HV.perf.aa !== 'MSAA') return;
+  material.alphaToCoverage = true;
+  material.blending = T.NoBlending;
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
+      float edge = clamp(fwidth(diffuseColor.a) * .5, .035, .16);
+      diffuseColor.a = smoothstep(alphaTest - edge, alphaTest + edge, diffuseColor.a);
+      if (diffuseColor.a == 0.) discard;
+    `);
+  };
+}
+
 // 同一套世界坐标铺设草坪和远景。雨水池镂空后 ShapeGeometry 的默认 UV 也是 (x, -z)。
 export function turf() {
   const r = seeded(1327), n = 256, data = new Uint8Array(n * n * 4);
@@ -60,6 +75,7 @@ function hills(scene: T.Scene) {
   const mat = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, toneMapped: false });
   const mesh = new T.Mesh(geo, mat);
   mesh.name = 'DistantRidges';
+  mesh.renderOrder = 900;
   scene.add(mesh);
   return mat;
 }
@@ -97,8 +113,10 @@ function woodland(scene: T.Scene) {
   const map = new T.CanvasTexture(canvas);
   map.encoding = T.sRGBEncoding;
   const mat = new T.MeshBasicMaterial({ map, alphaTest: .42, side: T.DoubleSide, toneMapped: false });
+  leafCoverage(mat);
   const trees = new T.InstancedMesh(new T.PlaneGeometry(1, 1).translate(0, .5, 0), mat, 68);
   trees.name = 'Woodland';
+  trees.renderOrder = 800;
   const o = new T.Object3D();
   for (let i = 0; i < trees.count; i++) {
     const outer = i >= 28, a = tau * (outer ? (i - 28) / 40 : i / 28);
@@ -113,6 +131,48 @@ function woodland(scene: T.Scene) {
   trees.frustumCulled = false;
   scene.add(trees);
   return mat;
+}
+
+// 后院、两侧和前院分别成排，住宅两侧的花境不跨过房屋合批。
+function gardenTiles(scene: T.Scene, source: T.InstancedMesh) {
+  const tiles = new Map<number, number[]>();
+  const matrix = new T.Matrix4(), point = new T.Vector3(), color = new T.Color();
+  for (let i = 0; i < source.count; i++) {
+    source.getMatrixAt(i, matrix);
+    const { x, z } = point.setFromMatrixPosition(matrix);
+    const row = z < -4 ? 0 : z < 9 ? 1 : 2;
+    const column = x < -8 ? 0 : x > 8 ? 3 : row === 1 && x > 0 ? 2 : 1;
+    const key = row * 4 + column;
+    if (!tiles.has(key)) tiles.set(key, []);
+    tiles.get(key).push(i);
+  }
+
+  // r147 的相机与阴影视锥都读取 geometry 的包围球。只分开包围体，顶点缓冲和材质共享。
+  const { attributes, index } = source.geometry;
+  for (const ids of tiles.values()) {
+    const geo = new T.BufferGeometry().setIndex(index);
+    for (const name in attributes) geo.setAttribute(name, attributes[name]);
+    const mesh = new T.InstancedMesh(geo, source.material, ids.length);
+    const box = new T.Box3();
+    ids.forEach((id, i) => {
+      source.getMatrixAt(id, matrix);
+      source.getColorAt(id, color);
+      mesh.setMatrixAt(i, matrix);
+      mesh.setColorAt(i, color);
+      for (let j = 0; j < attributes.position.count; j++) {
+        box.expandByPoint(point.fromBufferAttribute(attributes.position, j).applyMatrix4(matrix));
+      }
+    });
+    geo.boundingBox = box;
+    geo.boundingSphere = box.getBoundingSphere(new T.Sphere());
+    mesh.name = source.name;
+    mesh.userData.gardenTile = true;
+    mesh.castShadow = source.castShadow;
+    mesh.receiveShadow = source.receiveShadow;
+    mesh.frustumCulled = true;
+    mesh.matrixAutoUpdate = false;
+    scene.add(mesh);
+  }
 }
 
 // 屋前与泳池旁是矮灌木和观赏草。外圈高些，沿泵房、检修井和两条通路留出空档。
@@ -136,6 +196,7 @@ function borders(scene: T.Scene, contact: Contact[], leaves: T.Texture) {
     new T.MeshLambertMaterial({ map: leaves, alphaTest: .24, side: T.DoubleSide }), 1100);
   shrubs.name = 'HedgeBase';
   sprays.name = 'HedgeLeaves';
+  leafCoverage(sprays.material as T.Material);
   shrubs.receiveShadow = shrubs.castShadow = true;
   const grass = new T.BufferGeometry(), tips = [], rgb = [];
   for (let j = 0; j < 17; j++) {
@@ -156,11 +217,7 @@ function borders(scene: T.Scene, contact: Contact[], leaves: T.Texture) {
   grass.computeVertexNormals();
   const tufts = new T.InstancedMesh(grass, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), 420);
   tufts.name = 'Sedge';
-  for (const mesh of [shrubs, sprays, tufts]) {
-    mesh.count = 0;
-    mesh.frustumCulled = false;
-    scene.add(mesh);
-  }
+  shrubs.count = sprays.count = tufts.count = 0;
   const tint = new T.Color();
   function add(mesh: T.InstancedMesh, color: T.Color) {
     o.updateMatrix();
@@ -209,6 +266,7 @@ function borders(scene: T.Scene, contact: Contact[], leaves: T.Texture) {
   bed(7.04, -2.04, 7.04, -.42, .36, -.38);
   bed(-8.9, 11.72, -7.3, 12.34, .41);
   bed(9, 12.59, 10.85, 11.54, .36);
+  for (const mesh of [shrubs, sprays, tufts]) gardenTiles(scene, mesh);
 }
 
 function lamps(scene: T.Scene, shade: T.Texture) {

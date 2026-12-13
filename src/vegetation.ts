@@ -1,4 +1,4 @@
-import { landscape, seeded as rng } from './landscape';
+import { landscape, leafCoverage, seeded as rng } from './landscape';
 /* ============================================================
    vegetation.js — 程序化乔木（纯 three.js，不依赖外部资产）
    ------------------------------------------------------------
@@ -136,6 +136,7 @@ import { landscape, seeded as rng } from './landscape';
       map: LEAF_TEX, color: 0xffffff, emissive: 0x172616,
       alphaTest: 0.23, transparent: false, side: T.DoubleSide
     });
+    leafCoverage(leafMat);
     farMat = crownMaterial();
     proxyMat = new T.MeshBasicMaterial({
       map: LEAF_TEX, alphaTest: leafMat.alphaTest, side: T.DoubleSide,
@@ -196,6 +197,9 @@ import { landscape, seeded as rng } from './landscape';
     proxy.instanceMatrix = caster.instanceMatrix;
     proxy.name = 'VEG_SHADOW';
     proxy.castShadow = true;
+    // r147 先画阴影，再调用主视图的对象回调。投影代理不参与颜色和透射两遍绘制。
+    proxy.onBeforeRender = () => { proxy.count = 0; };
+    proxy.onAfterRender = () => { proxy.count = caster.count; };
     const bounds = new T.Box3();
     tips.forEach((tip, i) => {
       const p = tip.p, r = tip.r;

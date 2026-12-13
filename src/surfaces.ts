@@ -31,6 +31,10 @@
     }
     for (const key of ['g1', 'g2', 'gRoof', 'gFacade', 'gStair', 'gExt']) collect(house.groups[key]);
 
+    house.solidPanels = panels
+      .filter(({ o }) => /^(wallIn|stucco|slab|concrete|roofDeck)_WEB$/.test(o.material.name) && !o.material.transparent)
+      .map(({ o }) => o);
+
     // 分桶只比较同向、同平面的面。先铺基层和大面，再把确实重叠的饰面分层外移，每层 0.8 mm。
     for (const [a, u, v] of ['xyz', 'yzx', 'zxy']) {
       for (const side of ['min', 'max']) {

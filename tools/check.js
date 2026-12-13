@@ -6,6 +6,7 @@ const { Script, createContext } = require('node:vm');
 const { ROOT, runtimeFiles } = require('./project');
 const inlineModels = require('./embed-assets');
 const files = require('../src/assets.json');
+require('./test-resolution.cjs');
 
 function gltf(file) {
   const buf = fs.readFileSync(path.join(ROOT, file));

@@ -139,6 +139,8 @@ async function run() {
       return start;
     });
     await page.waitForFunction(n => HV.perf.shadowPasses > n, shadow);
+    await page.evaluate(require('./test-visibility.cjs'));
+    console.log('通过 · 昼夜阴影、俯视与客厅剔除前后逐像素对照、剖开楼层与图层恢复');
     await page.keyboard.press('p');
     await page.waitForFunction(() => !document.getElementById('perf').hidden &&
       document.getElementById('perf').textContent.includes('P95'));

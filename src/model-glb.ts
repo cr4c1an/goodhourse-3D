@@ -13,6 +13,8 @@
  *    HVC### 构件组（烟感、燃气阀、配电箱…）  HVS### 构件状态灯
  *    HVL### 灯具组                          HVP### 光伏阵列
  * ========================================================================== */
+import { mergeBufferGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
 (function () {
   'use strict';
   const T = window.THREE;
@@ -156,13 +158,23 @@
         const isGlass = mats.some(function (m) { return m && /glass/i.test(m.name || ''); });
         if (isGlass) {
           glassCount++;
+          // r147 对透明双面材质分两次绘制。单片窗玻璃改用正反绕序和相反法线，
+          // 每个视角由背面剔除保留其中一面；有厚度的玻璃仍按原顺序合成。
+          const sheet = g.attributes.position.count === 4 && g.index?.count === 6;
+          if (sheet) {
+            const back = g.clone();
+            back.index.array.reverse();
+            const normal = back.attributes.normal;
+            for (let i = 0; i < normal.count; i++) normal.setXYZ(i, -normal.getX(i), -normal.getY(i), -normal.getZ(i));
+            o.geometry = mergeBufferGeometries([g, back]);
+          }
           o.castShadow = false;
           o.receiveShadow = false;
           mats.forEach(function (m) {
             if (!m) return;
             m.transparent = true;
             m.depthWrite = false;
-            m.side = T.DoubleSide;
+            m.side = sheet ? T.FrontSide : T.DoubleSide;
             if ('envMapIntensity' in m) m.envMapIntensity = 1.35;
           });
         } else {

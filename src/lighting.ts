@@ -70,7 +70,25 @@
     if (state.bound !== Object.keys(data.uv).length) throw Error('光照图节点与住宅版本不一致');
   }
 
+  // 固定灯池保证切换房间时不重编译着色器。r147 仍会为零强度灯计算整套 BRDF，
+  // 在展开循环内用每次绘制一致的灯色跳过它，夜间也不再采样太阳阴影。
+  function skipDarkLights() {
+    const chunks = T.ShaderChunk;
+    for (const light of ['pointLight', 'directionalLight']) {
+      const start = light + ' = ' + light + 's[ i ];';
+      const end = 'RE_Direct( directLight, geometry, material, reflectedLight );';
+      const source = chunks.lights_fragment_begin;
+      const from = source.indexOf(start), to = source.indexOf(end, from);
+      if (from < 0 || to < 0) continue;
+      const a = from + start.length, b = to + end.length;
+      chunks.lights_fragment_begin = source.slice(0, a) +
+        '\nif (any(notEqual(' + light + '.color, vec3(0.0)))) {\n' +
+        source.slice(a, b) + '\n}\n' + source.slice(b);
+    }
+  }
+
   function init() {
+    skipDarkLights();
     const app = HV.app;
     for (let i = 0; i < HV.quality.lights; i++) {
       const light = new T.PointLight(0xffffff, 0);
