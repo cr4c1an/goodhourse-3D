@@ -10,6 +10,9 @@
     const positions = new T.BufferAttribute(new Float32Array(count * 3), 3);
     const normals = new T.BufferAttribute(new Float32Array(count * 3), 3);
     const uv = new T.BufferAttribute(new Float32Array(count * 2), 2);
+    const baked = !!parts[0].material.lightMap;
+    const uv2 = baked && new T.BufferAttribute(new Float32Array(count * 2), 2);
+    const rooms = baked && new T.BufferAttribute(new Float32Array(count), 1);
     const indices = [];
     let start = 0;
     for (const mesh of parts) {
@@ -21,6 +24,10 @@
         positions.setXYZ(start + i, p.x, p.y, p.z);
         p.fromBufferAttribute(a.normal, i).applyNormalMatrix(normal);
         normals.setXYZ(start + i, p.x, p.y, p.z);
+        if (baked) {
+          uv2.setXY(start + i, a.uv2.getX(i), a.uv2.getY(i));
+          rooms.setX(start + i, a.roomLamp.getX(i));
+        }
         if (a.uv) uv.setXY(start + i, a.uv.getX(i), a.uv.getY(i));
       }
       // 镜像构件合并后不再由 renderer 翻转正面，需要同步翻转绕序。
@@ -35,6 +42,10 @@
     geo.setAttribute('position', positions);
     geo.setAttribute('normal', normals);
     geo.setAttribute('uv', uv);
+    if (baked) {
+      geo.setAttribute('uv2', uv2);
+      geo.setAttribute('roomLamp', rooms);
+    }
     geo.setIndex(indices);
     const batch = new T.Mesh(geo, parts[0].material);
     batch.name = 'BATCH_' + batch.material.name;

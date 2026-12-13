@@ -5,6 +5,7 @@
   const T = THREE;
   const HV = (window.HV = window.HV || {});
 
+  HV.quality = { lights: 2 };
   const preview = new URLSearchParams(location.search).get('quality') === 'preview';
   const pixelRatio = () => preview ? 0.78 : Math.min(window.devicePixelRatio || 1, 2);
   const canvas = document.getElementById('scene');
@@ -314,6 +315,7 @@
 
     if (HV.themes && HV.themes.update) HV.themes.update(dt);
 
+    HV.lighting.frame();
     camera.updateMatrixWorld();
     updateLabels();
 
@@ -355,9 +357,10 @@
   // 住宅和场地并行载入。只在模型、材质与主题都准备好后才开始交互。
   const loading = document.getElementById('loading');
   document.getElementById('loadBar').style.width = '30%';
-  HV.ready = Promise.all([house.ready, HV.loadSite()]).then(function ([, site]) {
+  HV.ready = Promise.all([house.ready, HV.loadSite()]).then(async function ([, site]) {
     HV.placeTrees(site);
     HV.curateHouse();
+    await HV.lighting.bind(house);
     HV.lighting.init();
     HV.themes.init();
     HV.batches = HV.batchHouse(house);

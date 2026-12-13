@@ -52,6 +52,20 @@ for (const file of runtime) {
 const house = gltf(files.house);
 gltf(files.site);
 const meta = JSON.parse(fs.readFileSync(path.join(ROOT, files.meta), 'utf8'));
+const baked = JSON.parse(fs.readFileSync(path.join(ROOT, 'models/lightmap.js'), 'utf8').split(' = ')[1].trim().slice(0, -1));
+assert.equal(baked.bytes, fs.statSync(path.join(ROOT, files.house)).size);
+assert.deepEqual(baked.lamps, meta.lamps.map(l => l.room));
+const positions = new Map(house.nodes.filter(n => n.mesh !== undefined).map(n =>
+  [n.name, house.accessors[house.meshes[n.mesh].primitives[0].attributes.POSITION].count]));
+for (const [name, data] of Object.entries(baked.uv)) {
+  const buffer = Buffer.from(data, 'base64');
+  assert.equal(buffer.length, 6 * positions.get(name), 'UV2 不匹配 ' + name);
+  for (let i = 4; i < buffer.length; i += 6) assert.ok(buffer.readUInt16LE(i) < meta.lamps.length);
+}
+const png = Buffer.from(baked.image.split(',')[1], 'base64');
+assert.equal(png.readUInt32BE(16), baked.size);
+assert.equal(png.readUInt32BE(20), baked.size);
+console.log('通过 ·', Object.keys(baked.uv).length, '个光照图节点，尺寸', baked.size);
 const keys = new Set(house.nodes.map(n => (n.name || '').slice(0, 6)));
 const furniture = new Set(house.nodes.map(n => n.name));
 function check(name) {

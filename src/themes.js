@@ -229,19 +229,6 @@
     app.stars.material.opacity = sk.star * 0.9;
     app.renderer.setClearColor(sk.fog, 1);
 
-    // 环境反射随昼夜衰减（夜间室内不再被环境光"照亮"）
-    const envK = 0.22 + day * 0.78;
-    if (Math.abs(envK - (TH._envK || -1)) > 0.02) {
-      TH._envK = envK;
-      const M2 = HV.mat;
-      for (const k in M2) {
-        const m = M2[k];
-        if (m && m.isMaterial && m.userData && m.userData.baseEnv !== undefined) {
-          m.envMapIntensity = m.userData.baseEnv * envK;
-        }
-      }
-    }
-
     HV.lighting.update(day);
 
     // 室内灯随日照强度自动开关
@@ -563,6 +550,7 @@
       if (!em) return;
       if (!SAFE.emLight) {
         SAFE.emLight = new T.PointLight(0xe8fff0, 0, 9, 1.6);
+        SAFE.emLight.layers.set(2);
         A().scene.add(SAFE.emLight);
       }
       em.obj.getWorldPosition(SAFE.emLight.position);

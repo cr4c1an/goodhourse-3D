@@ -218,6 +218,7 @@
 
     return {
       group: root,
+      light: light,
       start: function (x, y, z, ventPos) {
         origin.set(x, y, z);
         vent = ventPos ? new T.Vector3(ventPos[0], ventPos[1], ventPos[2]) : null;

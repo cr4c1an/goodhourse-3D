@@ -1,63 +1,143 @@
-/* ============================================================
-   lighting.js — 网页端光照/光影校色（纯 three.js）
-   ------------------------------------------------------------
-   · 让日光更硬朗、阴影更清晰，压低环境补光避免“塑料灰”
-   · 室内按房间补柔和天光回弹（无阴影点光），解决背光房间发死
-   · 统一 ACES 曝光与金属/玻璃反射强度
-   ============================================================ */
+/* 静态建筑采样 Cycles 光照，室内动态灯和演练灯共用固定的实时灯池。 */
 (function () {
-  'use strict';
-  var T = window.THREE;
-  var HV = (window.HV = window.HV || {});
-  if (!T) return;
+  const T = THREE, HV = window.HV;
+  const data = window.HVLightmap;
+  const sky = { value: 1 };
+  const levels = { value: new Float32Array(data.lamps.length) };
+  const pool = [], candidates = [], reflections = [];
+  const warm = new T.Color(0xffe8c8);
+  const state = { sky, levels, pool, bound: 0, active: 0, bind, init, update, frame };
+  HV.lighting = state;
 
-  var lights = [];
-  var WARM = new T.Color(0xffe8c8);
-
-  function makeFills() {
-    if (lights.length) return;
-    var app = HV.app;
-    var defs = [
-      ['living', -4.1, 2.55, 2.5, 8.5],
-      ['dining', -4.2, 2.45, -2.4, 7.0],
-      ['kitchen', 4.3, 2.45, -3.3, 7.0],
-      ['bed1', 4.6, 2.45, 2.5, 6.0],
-      ['bath1', 4.3, 2.45, -0.1, 4.0],
-      ['study', -4.2, 6.05, -2.6, 5.6],
-      ['master', 4.4, 6.05, 1.3, 5.6],
-      ['bed2', -4.4, 6.05, 2.3, 5.0],
-      ['corr', 0.4, 6.0, 0.6, 3.6]
-    ];
-    defs.forEach(function (d) {
-      var L = new T.PointLight(0xfff3e4, 0, 7.2, 2);
-      L.position.set(d[1], d[2], d[3]);
-      L.castShadow = false;
-      L.name = 'fill_' + d[0];
-      app.scene.add(L);
-      lights.push({ light: L, base: d[4] });
-    });
+  // RGB 分别存平方根编码的 AO、天空漫反射和室内灯光。保留实时太阳与高光。
+  function shade(shader) {
+    shader.uniforms.daylight = sky;
+    shader.uniforms.lampLevels = levels;
+    shader.vertexShader = 'attribute float roomLamp; uniform float lampLevels[' + data.lamps.length + ']; varying float powerK;\n' +
+      shader.vertexShader.replace('#include <uv2_vertex>',
+        '#include <uv2_vertex>\n powerK = lampLevels[int(roomLamp + 0.5)];');
+    const maps = T.ShaderChunk.lights_fragment_maps.replace(
+      'irradiance += lightMapIrradiance;',
+      `vec3 baked = lightMapIrradiance * lightMapIrradiance;
+       irradiance += vec3(.93, .96, 1.) * (daylight * (.24 + 1.75 * baked.g));
+       irradiance += vec3(1., .78, .54) * (powerK * 12. * baked.b);`);
+    shader.fragmentShader = 'uniform float daylight; varying float powerK;\n' +
+      shader.fragmentShader.replace('#include <lights_fragment_maps>', maps)
+        .replace('#include <aomap_fragment>',
+          '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= .72 + .28 * baked.r;');
   }
 
-  function setFills(day) {
-    var k = 0.24 + day * 0.76;
-    lights.forEach(function (o) {
-      o.light.intensity = o.base * (0.10 + 0.40 * k);
+  async function bind(house) {
+    const atlas = await new T.TextureLoader().loadAsync(data.image);
+    atlas.name = 'Cycles · AO / Sky / Lamps';
+    atlas.minFilter = T.LinearFilter;
+    atlas.generateMipmaps = false;
+    const materials = new Map();
+    house.root.traverse(o => {
+      if (!o.isMesh) return;
+      const bytes = data.uv[o.userData.name];
+      if (!bytes) return;
+      const packed = new Uint16Array(Uint8Array.from(atob(bytes), c => c.charCodeAt(0)).buffer);
+      const n = o.geometry.attributes.position.count;
+      if (n * 3 !== packed.length) throw Error('光照图与模型不匹配 ' + o.name);
+      const uv = new T.BufferAttribute(new Float32Array(n * 2), 2);
+      const rooms = new T.BufferAttribute(new Float32Array(n), 1);
+      for (let i = 0; i < n; i++) {
+        uv.setXY(i, packed[i * 3] / 65535, packed[i * 3 + 1] / 65535);
+        rooms.setX(i, packed[i * 3 + 2]);
+      }
+      // 相同几何的不同实例有独立图集坐标，不能改写共享缓冲。
+      o.geometry = o.geometry.clone();
+      o.geometry.setAttribute('uv2', uv);
+      o.geometry.setAttribute('roomLamp', rooms);
+      if (!materials.has(o.material)) {
+        const m = o.material.clone();
+        m.lightMap = atlas;
+        m.onBeforeCompile = shade;
+        m.customProgramCacheKey = () => 'HV_Cycles';
+        materials.set(o.material, m);
+      }
+      o.material = materials.get(o.material);
+      state.bound++;
     });
+    if (state.bound !== Object.keys(data.uv).length) throw Error('光照图节点与住宅版本不一致');
   }
 
-  function postSun(day) {
-    var app = HV.app;
-    var sun = app.sun, hemi = app.hemi, amb = app.ambient;
-
-    if (day > 0.05) {
-      sun.intensity *= 1.24;
-      sun.color.lerp(WARM, 0.14);
-      hemi.intensity *= 0.52;
-      amb.intensity *= 0.38;
+  function init() {
+    const app = HV.app;
+    for (let i = 0; i < HV.quality.lights; i++) {
+      const light = new T.PointLight(0xffffff, 0);
+      light.name = 'local_' + i;
+      app.scene.add(light);
+      pool.push(light);
     }
-    app.renderer.toneMappingExposure = 0.88 + 0.09 * Math.min(1, Math.max(0, day));
-    setFills(day);
+    // 原始灯具保留位置和亮度作为控制量，渲染器只处理灯池。
+    HV.house.lamps.forEach(l => {
+      l.light.visible = false;
+      l.world = l.light.getWorldPosition(new T.Vector3());
+      l.world.y -= .19;
+    });
+    app.fire.light.visible = false;
+    const seen = new Set();
+    app.scene.traverse(o => {
+      const m = o.material;
+      if (!m || !m.isMeshStandardMaterial || seen.has(m)) return;
+      seen.add(m);
+      reflections.push([m, m.envMapIntensity]);
+    });
   }
 
-  HV.lighting = { init: makeFills, update: postSun };
+  function update(day) {
+    const { sun, hemi, ambient, renderer } = HV.app;
+    if (day > .05) {
+      sun.intensity *= 1.24;
+      sun.color.lerp(warm, .14);
+      hemi.intensity *= .62;
+      ambient.intensity *= .5;
+    }
+    renderer.toneMappingExposure = .88 + .09 * day;
+    sky.value = .06 + .94 * day;
+    for (const [m, strength] of reflections) {
+      m.envMapIntensity = strength * (.09 + .69 * day);
+    }
+  }
+
+  function frame() {
+    const { camera, fire } = HV.app;
+    let used = 0;
+    function assign(light, pos, k) {
+      if (used === pool.length) return;
+      const target = pool[used++];
+      target.color.copy(light.color);
+      target.intensity = light.intensity * k;
+      target.position.copy(pos);
+      target.distance = light.distance;
+      target.decay = light.decay;
+    }
+    if (fire.light.intensity > 0) assign(fire.light, fire.light.position, 1);
+    const emergency = HV.themes.safety.emLight;
+    if (emergency && emergency.visible) assign(emergency, emergency.position, 1);
+
+    candidates.length = 0;
+    const pos = camera.position;
+    const nearby = Math.abs(pos.x) < 9 && Math.abs(pos.z) < 8 && pos.y < 9;
+    HV.house.lamps.forEach((l, i) => {
+      const k = l.light.intensity / l.base;
+      levels.value[i] = !HV.layers.f2 && l.world.y > 4 ? 0 : k;
+      if (!nearby || k < .01 || (!HV.layers.f2 && l.world.y > 4)) return;
+      const d2 = pos.distanceToSquared(l.world);
+      if (d2 > 54) return;
+      l.score = l.light.intensity / (1 + d2) * (l.chosen ? 1.18 : 1);
+      l.chosen = false;
+      candidates.push(l);
+    });
+    candidates.sort((a, b) => b.score - a.score);
+    for (const l of candidates) {
+      if (used === pool.length) break;
+      l.chosen = true;
+      assign(l.light, l.world, .55 * Math.min(1, (54 - pos.distanceToSquared(l.world)) / 15));
+    }
+    state.active = used;
+    while (used < pool.length) pool[used++].intensity = 0;
+  }
 })();

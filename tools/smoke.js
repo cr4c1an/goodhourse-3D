@@ -75,11 +75,12 @@ async function run() {
       }
       HV.ui.toggleLayer('cut');
       const { comfort } = HV.themes;
-      const fill = HV.app.scene.getObjectByName('fill_living');
+      const fill = HV.lighting.sky;
+      if (!HV.lighting.bound) throw Error('未绑定烘焙贴图');
       comfort.setHour(21);
-      const night = fill.intensity;
+      const night = fill.value;
       comfort.setHour(12);
-      if (fill.intensity <= night) throw Error('室内补光未随时间更新');
+      if (fill.value <= night) throw Error('室内补光未随时间更新');
     });
     console.log('通过 · 人物接地、剖切拾取、昼夜补光');
     async function trigger(theme, name) {
