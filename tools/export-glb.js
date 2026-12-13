@@ -1,38 +1,22 @@
 /* ============================================================
    tools/export-glb.js  —  无头浏览器跑 export.html，落地 .glb
-   用法： node tools/export-glb.js [输出路径]
-   依赖： puppeteer-core（临时安装，不进项目）
+   用法： node tools/export-glb.js [输出路径] [site|building] [--apply]  语义表默认放在输出旁
    ============================================================ */
 const fs = require('fs');
 const path = require('path');
-const puppeteer = require('puppeteer-core');
+const { openPage, exportURL } = require('./browser');
 
 const ROOT = path.resolve(__dirname, '..');
-const OUT = process.argv[2] || path.join(ROOT, 'export', 'house.glb');
-const MODE = process.argv[3] || 'site';          // site | building（building 不含 EXT 场地）
-
-const EDGE = [
-  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'
-].find(p => fs.existsSync(p));
+const args = process.argv.slice(2).filter(a => a !== '--apply');
+const OUT = args[0] || path.join(ROOT, 'export', 'house.glb');
+const MODE = args[1] || 'site';          // site | building（building 不含 EXT 场地）
 
 (async () => {
-  if (!EDGE) throw new Error('找不到 Edge');
-  const url = 'file:///' + path.join(ROOT, 'export.html').replace(/\\/g, '/').replace(/ /g, '%20');
 
-  const browser = await puppeteer.launch({
-    executablePath: EDGE,
-    headless: 'new',
-    args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--allow-file-access-from-files']
-  });
+  const { browser, page, errs } = await openPage();
 
-  const page = await browser.newPage();
-  const errs = [];
-  page.on('pageerror', e => errs.push('E: ' + e.message));
-  page.on('console', m => { if (m.type() === 'error') errs.push('C: ' + m.text().slice(0, 200)); });
-
-  await page.goto(url, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction('window.HVExport && window.HVExport.ready', { timeout: 120000 });
+  await page.goto(exportURL, { waitUntil: 'load', timeout: 120000 });
+  await page.waitForFunction('window.HVExport && window.HVExport.ready', null, { timeout: 120000 });
 
   const meta = await page.evaluate((mode) => {
     const o = HVExport.prepare({ bakeUV: true, name: true, includeSite: mode !== 'building' });
@@ -47,6 +31,7 @@ const EDGE = [
   const res = await page.evaluate(async () => await HVExport.exportGLB({ maxTextureSize: 2048 }));
   const ms = Date.now() - t0;
 
+  if (errs.length) throw new Error(errs.join('\n'));
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, Buffer.from(res.b64, 'base64'));
 
@@ -54,7 +39,8 @@ const EDGE = [
 
   // 交互语义表（门窗可动节点 / 构件文案 / 灯具参数），随 GLB 一起进项目
   if (meta.semantics) {
-    const metaPath = path.join(ROOT, 'models', 'house_meta.json');
+    const metaPath = process.argv.includes('--apply') ? path.join(ROOT, 'models', 'house_meta.json')
+      : path.join(path.dirname(OUT), path.parse(OUT).name + '_meta.json');
     fs.mkdirSync(path.dirname(metaPath), { recursive: true });
     fs.writeFileSync(metaPath, JSON.stringify(meta.semantics, null, 1), 'utf8');
     console.log('meta -> ' + metaPath);

@@ -3,42 +3,20 @@
  */
 const fs = require('fs');
 const path = require('path');
-const http = require('http');
-const puppeteer = require('puppeteer-core');
+const serve = require('./serve');
+const { openPage } = require('./browser');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = process.argv[2] || path.join(ROOT, 'docs', 'viewer');
-const PORT = 8123;
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.glb': 'model/gltf-binary', '.jpg': 'image/jpeg' };
-
-const EDGE = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].find(p => fs.existsSync(p));
-
 const VIEWS = ['overview','living','dining','kitchen','bed1','bath1','study','master','bath2','terrace','top'];
 
 (async () => {
-  const server = http.createServer((req, res) => {
-    const p = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '') || 'index.html');
-    fs.readFile(p, (e, buf) => {
-      if (e) { res.writeHead(404); res.end('nf'); return; }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(p).toLowerCase()] || 'application/octet-stream' });
-      res.end(buf);
-    });
-  }).listen(PORT);
-
-  const browser = await puppeteer.launch({
-    executablePath: EDGE, headless: 'new',
-    args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--allow-file-access-from-files', '--window-size=1440,900']
-  });
-  const page = await browser.newPage();
-  await page.setViewport({ width: 1280, height: 800 });
-  const errs = [];
-  page.on('pageerror', e => errs.push('E:' + e.message));
-  page.on('console', m => { if (m.type() === 'error') errs.push('C:' + m.text().slice(0, 200)); });
+  const { server, url } = await serve();
+  const { browser, page, errs } = await openPage();
 
   const t0 = Date.now();
-  await page.goto('http://127.0.0.1:' + PORT + '/index.html', { waitUntil: 'load', timeout: 180000 });
-  await page.waitForFunction('window.HV && HV.house && HV.house.loaded', { timeout: 180000 });
+  await page.goto(url, { waitUntil: 'load', timeout: 180000 });
+  await page.waitForFunction('window.HV && HV.house && HV.house.loaded && HV.siteLoaded', null, { timeout: 180000 });
   const loadMs = Date.now() - t0;
   await new Promise(r => setTimeout(r, 1200));
 

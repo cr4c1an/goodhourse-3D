@@ -33,8 +33,8 @@
   const KEY_LEN = 6;   // 'HVW000' / 'HVC000' / 'HVP000'
 
   window.HV.buildGLBHouse = function (scene, url, metaUrl) {
-    url = url || 'models/house_optimized.glb';
-    metaUrl = metaUrl || 'models/house_meta.json';
+    url = url || HV.assets.house;
+    metaUrl = metaUrl || HV.assets.meta;
 
     const root = new T.Group();
     root.name = 'House';

@@ -92,7 +92,7 @@
     if (window.HVSiteData && location.protocol === 'file:') {
       loader.load('data:model/gltf-binary;base64,' + window.HVSiteData, apply, undefined, fail);
     } else {
-      loader.load('models/site_web.glb', apply, undefined, fail);
+      loader.load(HV.assets.site, apply, undefined, fail);
     }
   }
 

@@ -4,33 +4,20 @@
    ============================================================ */
 const fs = require('fs');
 const path = require('path');
-const puppeteer = require('puppeteer-core');
+const { openPage } = require('./browser');
 
 const ROOT = path.resolve(__dirname, '..');
 const GLB = process.argv[2] || path.join(ROOT, 'export', 'house.glb');
 const OUT = process.argv[3] || path.join(ROOT, 'docs', 'glb-verify.png');
 
-const EDGE = [
-  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'
-].find(p => fs.existsSync(p));
-
 (async () => {
   const b64 = fs.readFileSync(GLB).toString('base64');
-  const browser = await puppeteer.launch({
-    executablePath: EDGE,
-    headless: 'new',
-    args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--allow-file-access-from-files']
-  });
-  const page = await browser.newPage();
-  await page.setViewport({ width: 1100, height: 720 });
-  const errs = [];
-  page.on('pageerror', e => errs.push('E: ' + e.message));
+  const { browser, page, errs } = await openPage(1100, 720);
 
   await page.goto('about:blank');
   await page.addScriptTag({ path: path.join(ROOT, 'lib', 'three.min.js') });
   await page.addScriptTag({ path: path.join(ROOT, 'lib', 'RoomEnvironment.js') });
-  await page.addScriptTag({ path: path.join(ROOT, 'tools', 'vendor', 'GLTFLoader.js') });
+  await page.addScriptTag({ path: path.join(ROOT, 'lib', 'GLTFLoader.js') });
 
   const info = await page.evaluate(async (b64) => {
     const bin = atob(b64), buf = new Uint8Array(bin.length);

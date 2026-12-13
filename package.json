@@ -1,0 +1,16 @@
+{
+  "name": "goodhourse-3d",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "node tools/serve.js",
+    "check": "node tools/check.js",
+    "embed": "node tools/embed-assets.js",
+    "build": "node tools/build-dist.js",
+    "test": "node tools/check.js && node tools/build-dist.js && node tools/smoke.js",
+    "pack:win": "node tools/build-dist.js && python tools/zip-dist.py"
+  },
+  "devDependencies": {
+    "playwright-core": "1.62.1"
+  }
+}

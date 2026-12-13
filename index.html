@@ -277,14 +277,7 @@ window.addEventListener('error', function (e) {
 <script src="src/furniture.js"></script>
 <script src="src/person.js"></script>
 <script src="src/effects.js"></script>
-<script>
-  // 内嵌模型数据只在 file:// 需要（浏览器禁止本地页面 XHR 读 .glb）；
-  // 走 http 时省掉这 7.4 MB，直接 fetch 5.5 MB 的 .glb。
-  if (location.protocol === 'file:') {
-    document.write('<script src="models/house_inline.js"><\/script>');
-    document.write('<script src="models/site_inline.js"><\/script>');
-  }
-</script>
+<script src="src/assets.js"></script>
 <script src="src/model-glb.js"></script>
 <script src="src/ui.js"></script>
 <script src="src/themes.js"></script>

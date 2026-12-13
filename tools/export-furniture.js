@@ -4,30 +4,16 @@
  */
 const fs = require('fs');
 const path = require('path');
-const puppeteer = require('puppeteer-core');
+const { openPage, exportURL } = require('./browser');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'models', 'furniture.glb');
 const META = path.join(ROOT, 'models', 'furniture_meta.json');
 
-const EDGE = [
-  'C://Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  'C://Program Files\\Microsoft\\Edge\\Application\\msedge.exe'
-].find(p => fs.existsSync(p));
-
 (async () => {
-  if (!EDGE) throw new Error('找不到 Edge');
-  const url = 'file:///' + path.join(ROOT, 'export.html').replace(/\\/g, '/').replace(/ /g, '%20');
-  const browser = await puppeteer.launch({
-    executablePath: EDGE, headless: 'new',
-    args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--allow-file-access-from-files']
-  });
-  const page = await browser.newPage();
-  const errs = [];
-  page.on('pageerror', e => errs.push('E: ' + e.message));
-  page.on('console', m => { if (m.type() === 'error') errs.push('C: ' + m.text().slice(0, 200)); });
-  await page.goto(url, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction('window.HVExport && window.HVExport.ready', { timeout: 120000 });
+  const { browser, page, errs } = await openPage();
+  await page.goto(exportURL, { waitUntil: 'load', timeout: 120000 });
+  await page.waitForFunction('window.HVExport && window.HVExport.ready', null, { timeout: 120000 });
 
   const meta = await page.evaluate(() => {
     const h = window.HV.house;
@@ -44,6 +30,7 @@ const EDGE = [
   const t0 = Date.now();
   const res = await page.evaluate(async () => await HVExport.exportSubset(['FURN1', 'FURN2'], { maxTextureSize: 1024 }));
   const ms = Date.now() - t0;
+  if (errs.length) throw new Error(errs.join("\n"));
   fs.writeFileSync(OUT, Buffer.from(res.b64, 'base64'));
   fs.writeFileSync(META, JSON.stringify(meta, null, 1), 'utf8');
   console.log(JSON.stringify({

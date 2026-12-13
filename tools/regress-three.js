@@ -1,30 +1,19 @@
 /* tools/regress-three.js — 把 house_optimized.glb 读回 three.js 做回归
-   输出：docs/reports/three-regress.json + docs/renders/three_check.png */
+   输出：docs/viewer/three-regress.json + three_check.png */
 const fs = require('fs');
 const path = require('path');
-const puppeteer = require('puppeteer-core');
+const { openPage } = require('./browser');
 
 const ROOT = path.resolve(__dirname, '..');
 const GLB = process.argv[2] || path.join(ROOT, 'models', 'house_optimized.glb');
-const EDGE = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-              'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].find(p => fs.existsSync(p));
-
 (async () => {
   const b64 = fs.readFileSync(GLB).toString('base64');
-  const browser = await puppeteer.launch({
-    executablePath: EDGE, headless: 'new',
-    args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--allow-file-access-from-files']
-  });
-  const page = await browser.newPage();
-  await page.setViewport({ width: 1280, height: 820 });
-  const errs = [];
-  page.on('pageerror', e => errs.push('E:' + e.message));
-  page.on('console', m => { if (m.type() === 'error') errs.push('C:' + m.text().slice(0, 160)); });
+  const { browser, page, errs } = await openPage(1280, 820);
 
   await page.goto('about:blank');
   await page.addScriptTag({ path: path.join(ROOT, 'lib', 'three.min.js') });
   await page.addScriptTag({ path: path.join(ROOT, 'lib', 'RoomEnvironment.js') });
-  await page.addScriptTag({ path: path.join(ROOT, 'tools', 'vendor', 'GLTFLoader.js') });
+  await page.addScriptTag({ path: path.join(ROOT, 'lib', 'GLTFLoader.js') });
 
   const res = await page.evaluate(async (b64) => {
     const bin = atob(b64), buf = new Uint8Array(bin.length);
@@ -89,10 +78,9 @@ const EDGE = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe
     };
   }, b64);
 
-  fs.mkdirSync(path.join(ROOT, 'docs', 'reports'), { recursive: true });
-  fs.writeFileSync(path.join(ROOT, 'docs', 'reports', 'three-regress.json'), JSON.stringify({ glb: path.relative(ROOT, GLB).split(path.sep).join('/'), errs, res }, null, 1));
-  fs.mkdirSync(path.join(ROOT, 'docs', 'renders'), { recursive: true });
-  await page.screenshot({ path: path.join(ROOT, 'docs', 'renders', 'three_check.png') });
+  fs.mkdirSync(path.join(ROOT, 'docs', 'viewer'), { recursive: true });
+  fs.writeFileSync(path.join(ROOT, 'docs', 'viewer', 'three-regress.json'), JSON.stringify({ glb: path.relative(ROOT, GLB).split(path.sep).join('/'), errs, res }, null, 1));
+  await page.screenshot({ path: path.join(ROOT, 'docs', 'viewer', 'three_check.png') });
   console.log(JSON.stringify({ errs, res: { ...res, glass: res.glass.length } }, null, 1));
   await browser.close();
 })().catch(e => { console.error('FAIL', e.message); process.exit(1); });

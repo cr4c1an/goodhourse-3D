@@ -1,7 +1,7 @@
 /* =============================================================================
  * tools/qa-spatial.js — 全场景空间冲突检测 / 自动修复 / 复检 / 可视化
  *
- * 用法： node tools/qa-spatial.js
+ * 用法： node tools/qa-spatial.js [--apply]  默认在 docs/spatial 中预览，加 --apply 才回写
  * 产出：
  *   docs/reports/spatial-validation.json   完整语义登记 + 修复前后问题清单
  *   src/spatial-fixes.js                  自动修复坐标覆盖表（回写源码）
@@ -11,11 +11,13 @@
  * ========================================================================== */
 const fs = require('fs');
 const path = require('path');
-const puppeteer = require('puppeteer-core');
+const { openPage, exportURL } = require('./browser');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'docs', 'spatial');
-const REP = path.join(ROOT, 'docs', 'reports');
+const apply = process.argv.includes('--apply');
+const REP = apply ? path.join(ROOT, 'docs', 'reports') : OUT;
+const FIXPATH = path.join(apply ? path.join(ROOT, 'src') : OUT, 'spatial-fixes.js');
 
 const SHOTS = [
   ['bed1', [2.06, 1.50, 4.16], [5.12, 0.98, 2.18], 68],
@@ -26,11 +28,6 @@ const SHOTS = [
   ['kitchen', [2.95, 1.50, -1.78], [4.72, 1.16, -4.30], 68]
 ];
 
-const EDGE = [
-  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'
-].find(p => fs.existsSync(p));
-
 const COLORS = {
   CollisionMarkers: 0xff3b30,
   FloatingMarkers: 0xff9500,
@@ -40,34 +37,14 @@ const COLORS = {
 };
 
 (async () => {
-  if (!EDGE) throw new Error('找不到 Edge');
   fs.mkdirSync(OUT, { recursive: true });
   fs.mkdirSync(REP, { recursive: true });
 
-  // 基线复位：每次检测都从 src/furniture.js 的原始布置开始，
-  // 避免上一轮生成的覆盖表把问题"预先修好"，导致修复记录丢失。
-  const FIXPATH = path.join(ROOT, 'src', 'spatial-fixes.js');
-  const EMPTY_FIXES = [
-    '/* 空间冲突自动修复坐标覆盖表（由 tools/qa-spatial.js 生成，勿手工编辑） */',
-    'window.HV = window.HV || {};',
-    'HV.SPATIAL_FIXES = {};',
-    ''
-  ].join('\n');
-  fs.writeFileSync(FIXPATH, EMPTY_FIXES, 'utf8');
+  // 只在本次导出页忽略覆盖表，检查失败也不改源码。
+  const { browser, page, errs } = await openPage();
 
-  const url = 'file:///' + path.join(ROOT, 'export.html').replace(/\\/g, '/').replace(/ /g, '%20');
-  const browser = await puppeteer.launch({
-    executablePath: EDGE, headless: 'new',
-    args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--allow-file-access-from-files', '--window-size=1400,900']
-  });
-  const page = await browser.newPage();
-  await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
-  const errs = [];
-  page.on('pageerror', e => errs.push('E: ' + e.message));
-  page.on('console', m => { if (m.type() === 'error') errs.push('C: ' + m.text().slice(0, 300)); });
-
-  await page.goto(url, { waitUntil: 'load', timeout: 180000 });
-  await page.waitForFunction('window.HV && window.HV.house && window.HV.house.furniture && window.HV.Spatial', { timeout: 180000 });
+  await page.goto(exportURL + '?baseline', { waitUntil: 'load', timeout: 180000 });
+  await page.waitForFunction('window.HV && window.HV.house && window.HV.house.furniture && window.HV.Spatial', null, { timeout: 180000 });
 
   // 建立离屏渲染环境（export.html 本身不含 renderer）
   await page.addScriptTag({ path: path.join(ROOT, 'lib', 'RoomEnvironment.js') });
@@ -99,19 +76,19 @@ const COLORS = {
   });
 
   async function shoot(prefix, p, t, fov) {
-    await page.evaluate((p, t, fov) => {
+    await page.evaluate(([p, t, fov]) => {
       const c = window.__cam;
       c.fov = fov; c.position.set(p[0], p[1], p[2]); c.lookAt(t[0], t[1], t[2]);
       c.updateProjectionMatrix();
       window.__r.render(window.__s, c);
-    }, p, t, fov);
+    }, [p, t, fov]);
     await new Promise(r => setTimeout(r, 180));
     await page.screenshot({ path: path.join(OUT, prefix + '.png') });
   }
 
   // ---------- 1) 修复前：仅检测 + 彩色标记 ----------
   const before = await page.evaluate(() => HV.Spatial.run(HV.house, { fix: false }));
-  await page.evaluate((issues, COLORS) => {
+  await page.evaluate(([issues, COLORS]) => {
     const T = window.THREE;
     const g = new T.Group(); g.name = 'VALIDATION_MARKERS';
     issues.forEach(q => {
@@ -125,7 +102,7 @@ const COLORS = {
     window.__s.add(g);
     window.__markers = g;
     return g.children.length;
-  }, before.before.issues, COLORS);
+  }, [before.before.issues, COLORS]);
   for (const [name, p, t, fov] of SHOTS) await shoot('before_' + name, p, t, fov);
 
   // ---------- 2) 自动修复 + 复检 ----------
@@ -137,6 +114,7 @@ const COLORS = {
   });
   for (const [name, p, t, fov] of SHOTS) await shoot('after_' + name, p, t, fov);
 
+  if (errs.length) throw new Error(errs.join("\n"));
   // ---------- 3) 落盘 ----------
   const report = {
     generated_at: new Date().toISOString(),
@@ -163,7 +141,6 @@ const COLORS = {
   });
   const fixesSrc = [
     '/* 本文件由 tools/qa-spatial.js 自动生成，请勿手工编辑。',
-    ' * 生成时间：' + new Date().toISOString(),
     ' * 共 ' + Object.keys(result.overrides).length + ' 条修复覆盖；原始坐标保留在 src/furniture.js。',
     ' * 详见 docs/SPATIAL-REPORT.md 与 docs/reports/spatial-validation.json。',
     ' */',

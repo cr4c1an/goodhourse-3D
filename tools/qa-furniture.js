@@ -4,7 +4,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const puppeteer = require('puppeteer-core');
+const { openPage, exportURL } = require('./browser');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = process.argv[2] || path.join(ROOT, 'docs', 'furn-int');
@@ -20,26 +20,11 @@ const SHOTS = [
   ['terrace', [2.38, 5.38, 3.04], [4.50, 4.42, 3.95], 72]
 ];
 
-const EDGE = [
-  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'
-].find(p => fs.existsSync(p));
-
 (async () => {
-  if (!EDGE) throw new Error('找不到 Edge');
-  const browser = await puppeteer.launch({
-    executablePath: EDGE, headless: 'new',
-    args: ['--enable-unsafe-swiftshader', '--use-gl=angle', '--allow-file-access-from-files', '--window-size=1400,900']
-  });
-  const page = await browser.newPage();
-  await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
-  const errs = [];
-  page.on('pageerror', e => errs.push('E: ' + e.message));
-  page.on('console', m => { if (m.type() === 'error') errs.push('C: ' + m.text().slice(0, 300)); });
+  const { browser, page, errs } = await openPage();
 
-  const url = 'file:///' + path.join(ROOT, 'export.html').replace(/\\/g, '/').replace(/ /g, '%20');
-  await page.goto(url, { waitUntil: 'load', timeout: 120000 });
-  await page.waitForFunction('window.HVExport && window.HVExport.ready', { timeout: 120000 });
+  await page.goto(exportURL, { waitUntil: 'load', timeout: 120000 });
+  await page.waitForFunction('window.HVExport && window.HVExport.ready', null, { timeout: 120000 });
 
   const rep = await page.evaluate(() => {
     const h = window.HV.house;
@@ -57,8 +42,8 @@ const EDGE = [
       violations: h.furniture.violations
     };
   });
-  fs.mkdirSync(path.join(ROOT, 'docs/reports'), { recursive: true });
-  fs.writeFileSync(path.join(ROOT, 'docs/reports/furniture-audit.json'), JSON.stringify(audit, null, 1), 'utf8');
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, 'furniture-audit.json'), JSON.stringify(audit, null, 1), 'utf8');
 
   // 渲染
   await page.addScriptTag({ path: path.join(ROOT, 'lib', 'RoomEnvironment.js') });
@@ -92,12 +77,12 @@ const EDGE = [
   }, SHOTS);
 
   for (const [name, p, t, fov] of SHOTS) {
-    await page.evaluate((p, t, fov) => {
+    await page.evaluate(([p, t, fov]) => {
       const c = window.__cam;
       c.fov = fov; c.position.set(p[0], p[1], p[2]); c.lookAt(t[0], t[1], t[2]);
       c.updateProjectionMatrix();
       window.__r.render(window.__s, c);
-    }, p, t, fov);
+    }, [p, t, fov]);
     await new Promise(r => setTimeout(r, 120));
     await page.screenshot({ path: path.join(OUT, name + '.png') });
   }

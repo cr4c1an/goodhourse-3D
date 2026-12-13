@@ -10,17 +10,21 @@
 
 **方式一（最简单）**：直接双击 `index.html`，用 Chrome / Edge 打开即可（纯本地，无需服务器、无需联网）。
 
-**方式二（推荐，便于调试）**：在本目录执行
+**开发预览**：安装 Node.js 20 或更高版本，双击 `启动本地预览.bat`，或运行 `node tools/serve.js` 后打开 http://127.0.0.1:8080/ 。保存源码、样式或 GLB 后页面自动刷新，退出用 Ctrl+C。没有 Node 时启动脚本直接打开离线页面。
 
-```bash
-python -m http.server 8080
-```
+**快速检查与交付**（在仓库根目录执行）
 
-浏览器访问 `http://localhost:8080/index.html`。
+| 命令 | 作用 |
+|---|---|
+| `node tools/check.js` | 检查脚本语法、运行资源、语义节点和离线副本 |
+| `node tools/embed-assets.js` | 在模型或语义表更新后，同步住宅和场地两份离线副本 |
+| `node tools/build-dist.js` | 从当前 GLB 生成支持双击与 HTTP 的 `dist/`，不回写源码 |
+| `python tools/zip-dist.py` | 把已经构建好的 `dist/` 打成 `house-viewer-deliverable.zip` |
+| `npm test` | 先检查、构建，再用 Edge 在成品上测试两种入口、四个主题和图集 |
 
-> 依赖已全部本地化在 `lib/` 目录（three.js r147），不依赖 CDN，断网也能运行。
->
-> 双击（file://）时页面加载 `models/*_inline.js` 内嵌模型；走 http 时直接读取 `.glb`，两种方式都显示精修模型。
+只有浏览器自动化工具需要额外依赖。先安装 Edge，在项目根目录执行一次 `npm install --no-package-lock` 安装 playwright-core。预览、静态检查与构建只用 Node 内置模块。
+
+网页用本地 Three.js r147，HTTP 读 GLB，双击读内嵌脚本。修改已导出的建筑请维护 `models/house_optimized.glb` 和 `house_meta.json` 的配对关系。程序化建模入口是 `export.html`，只改 `src/house.js` 不会改变网页。
 
 ---
 
@@ -317,7 +321,7 @@ lib/
 
 产出：`export/house.glb`（含场地，5.3 MB / 1739 网格 / 69 材质）、`export/house-building.glb`（仅建筑，3.9 MB / 1467 网格）。回读校验包围盒、网格数、材质数、三角面差值全为 **0**。详见 `docs/GLB-EXPORT-REPORT.md`，渲染校验图 `docs/glb-export/glb-render.png`。
 
-复现：`node tools/export-glb.js export/house.glb site`（需 puppeteer-core）。
+复现：`node tools/export-glb.js export/house.glb site`（需 playwright-core）。
 
 ## 二十一、Blender 精修交付（v15）
 
@@ -369,7 +373,7 @@ v16 曾用「程序化 / Blender 精修」双模式过渡，v17 取消双轨：�
 ### 代价
 
 - **必须走 http**：`file://` 不能读 `.glb`。双击 `启动本地预览.bat`（`python -m http.server 8080`）即可；直接双击 `index.html` 会显示明确指引并停在空场景。
-- **重导出要成对**：改完 `house.js` 后必须重跑 `tools/export-glb.js`（会同时更新 `house_optimized.glb` 与 `house_meta.json`），再回 Blender 精修，否则语义表与几何对不上。
+- **重导出要成对**：导出至 `export/house.glb` 和同目录的 `house_meta.json`，再经 Blender 精修并将匹配的成品与语义表一起更新到 `models/`。仅加 `--apply` 时导出工具直接改写运行语义表。
 - 渲染 1757 draw call / 95k 面（含阴影 pass），54 FPS 左右。
 
 ## 二十三、双击即用与成品包（v18）
@@ -518,7 +522,7 @@ Blender           VALIDATION 集合 + 5 个彩色子集合（不导出 GLB）
 
 完整报告见 [`docs/SPATIAL-REPORT.md`](docs/SPATIAL-REPORT.md)，逐条修复记录 [`docs/reports/spatial-fixes.md`](docs/reports/spatial-fixes.md)，未解决清单 [`docs/reports/spatial-unresolved.md`](docs/reports/spatial-unresolved.md)，同机位前后对比 [`docs/spatial/01_key_fixes.png`](docs/spatial/01_key_fixes.png)。
 
-复现：`node tools/qa-spatial.js`（每次自动复位基线，幂等）。
+复现：`node tools/qa-spatial.js` 在独立页面忽略旧修正，结果输出到 `docs/spatial/`。核对后加 `--apply` 才回写 `src/spatial-fixes.js` 和正式报告。
 
 ## 二十七、功能联动修订（v22）
 
@@ -538,7 +542,12 @@ Blender           VALIDATION 集合 + 5 个彩色子集合（不导出 GLB）
 - **跌倒监测演练**：新增构件「毫米波跌倒监测雷达 FD-01」（一层卧室吸顶，可点击查看），安全模块新增「跌倒监测」演练。
 - 隐藏「二层」图层时，二层的场景人物一起隐藏，不再悬在半空。
 
-## 二十九、说明
+## 二十九、开发工具与交付（v24）
+
+- 预览支持保存刷新。住宅和场地的 GLB、语义表、内嵌副本共用一份模型清单，修复 HTTP 成品缺失场地的问题。
+- 浏览器工具共用 Edge 和同一份 GLTFLoader。空间检查和试导出默认不覆盖正在运行的模型语义与坐标修正。
+
+## 三十、说明
 
 - 模型依据图纸尺寸 1:1 建立，家具与软装为示意性简化模型，用于表达空间尺度与功能关系。
 - 光伏发电量、能耗、传感器读数等为演示用模拟数据，逻辑随交互实时变化。
