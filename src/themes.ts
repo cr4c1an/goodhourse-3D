@@ -623,7 +623,6 @@ import { rainTank } from './underground';
         HV.layers.cut = true; HV.layers.roof = true; HV.layers.f2 = false;
         HV.applyLayers();
         HV.goCam('fall');
-        SAFE.elder = SAFE.elder || makeExtraPerson({ avatar: 'elder', h: 1.6, shirt: 0x8c7f6e, pants: 0x4a4e57, hair: 0xd9d9d9, female: true });
         SAFE.helper = SAFE.helper || makeExtraPerson({ avatar: 'helper', h: 1.74, shirt: 0x2f6fb0, pants: 0x2c333d });
         const el = SAFE.elder;
         el.stop();
@@ -655,7 +654,6 @@ import { rainTank } from './underground';
         HV.layers.f2 = false;
         HV.applyLayers();
         HV.goCam(i ? 'callBath' : 'call');
-        SAFE.elder = SAFE.elder || makeExtraPerson({ avatar: 'elder', h: 1.6, shirt: 0x8c7f6e, pants: 0x4a4e57, hair: 0xd9d9d9, female: true });
         SAFE.elder.place(...call.person);
         SAFE.elder.root.visible = true;
         SAFE.addLog('模拟长者 · ' + call.data.loc + ' · 呼叫器 ' + call.data.id, 'warn');
@@ -1073,6 +1071,7 @@ import { rainTank } from './underground';
   TH.init = function () {
     const app = A();
 
+    SAFE.elder = makeExtraPerson({ avatar: 'elder', h: 1.6, shirt: 0x8c7f6e, pants: 0x4a4e57, hair: 0xd9d9d9, female: true });
     buildBlinds();
     buildGreen();
     sim.subscribe(syncSimulation);

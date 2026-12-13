@@ -224,6 +224,7 @@ export function smartHome() {
   wrist.add(strap, button);
   wrist.name = '随身呼叫器 WB-01';
   wrist.position.x = -2.5;
+  safe.elder.root.getObjectByName('Bip01_R_Hand').add(wrist);
   const beacon = new T.Mesh(new T.RingGeometry(.062,.07,36), new T.MeshBasicMaterial({
     transparent:true, depthTest:true, depthWrite:false, toneMapped:false
   }));
@@ -235,7 +236,6 @@ export function smartHome() {
   function update(dt: number) {
     const active = safe.scene === 'call';
     if (desk.dialog.open && (opener !== HV.themes.active || drill !== safe.before)) desk.dialog.close();
-    if (safe.elder && !wrist.parent) safe.elder.root.getObjectByName('Bip01_R_Hand').add(wrist);
     const status = safe.callStatus;
     if (signal !== status) {
       signal = status;
@@ -263,5 +263,5 @@ export function smartHome() {
   // 加载遮罩撤下之前完成首次分配和材质编译，避免导览中途创建上下文。
   const desk = serviceDesk(safe);
   desk.draw();
-  return {update, showDesk, locate, toggleSound, get sound() { return sound; }};
+  return {markers: [room, pin, beacon], update, showDesk, locate, toggleSound, get sound() { return sound; }};
 }

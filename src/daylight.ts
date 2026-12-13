@@ -41,15 +41,17 @@ export function daylight(geometry: T.BufferGeometry) {
     grid.name = 'SunExposure';
     HV.app.scene.add(grid);
   }
-  function exposed(hour: number, season: Season, shade: boolean) {
+  function exposed(hour: number, season: Season, shade: boolean): Uint8Array {
     const key = [season, hour, shade].join('/');
     if (cache.has(key)) return cache.get(key);
+    // 遮阳只会减少直射点，复用同一时刻的建筑遮挡结果。
+    const open = shade && exposed(hour, season, false);
     const { alt, az } = HV.sim.solar(hour, season);
     ray.direction.set(-Math.sin(az) * Math.cos(alt), Math.sin(alt), Math.cos(az) * Math.cos(alt));
     const hit = new Uint8Array(samples.length);
     if (alt > 0) samples.forEach(({ point }, i) => {
       ray.origin.copy(point);
-      if (bvh.raycastFirst(ray, T.DoubleSide)) return;
+      if (open ? !open[i] : bvh.raycastFirst(ray, T.DoubleSide)) return;
       if (shade && HV.themes.comfort.blinds.some(({ g, west }) => {
         const { width, height } = g.children[0].geometry.parameters;
         const axis = west ? 'x' : 'z', along = west ? 'z' : 'x';
@@ -131,14 +133,14 @@ export function daylight(geometry: T.BufferGeometry) {
     const seasons: Season[] = ['winter', 'equinox', 'summer'];
     function batch(deadline: IdleDeadline) {
       if (!bvh) init();
-      const end = Math.min(i + 2, 192);
-      while (i < end && deadline.timeRemaining() > 2) {
+      const end = Math.min(i + (deadline.didTimeout ? 1 : 2), 192);
+      while (i < end && (deadline.didTimeout || deadline.timeRemaining() > 2)) {
         exposed(5.25 + (i % 32) * .5, seasons[Math.floor(i / 32) % 3], i >= 96);
         i++;
       }
-      if (i < 192) requestIdleCallback(batch);
+      if (i < 192) requestIdleCallback(batch, { timeout: 150 });
     }
-    requestIdleCallback(batch);
+    requestIdleCallback(batch, { timeout: 150 });
   }
   function show(level: number, hours: boolean) {
     if (!bvh) init();

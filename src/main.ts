@@ -356,9 +356,10 @@ export function start() {
     HV.benchmark = benchmark();
     HV.applyLayers();
     tick();
-    // 地下剖面平时完全不可见，装载时先编译透明水体等材质。
+    // 首次显示时编译双面窗帘和带顶点色的蒙皮材质会打断导览。每种变体只准备一个代表。
     const { underground, sprinkler } = HV.themes.green;
-    HV.perf.prepare(scene, camera, [underground.pit, underground.tank, sprinkler, rain.lines]);
+    HV.perf.prepare(scene, camera, [underground.pit, underground.tank, sprinkler, rain.lines,
+      HV.themes.comfort.blinds[0].g, HV.themes.safety.elder.root, ...HV.hub.markers]);
     document.getElementById('loadBar').style.width = '100%';
     loading.classList.add('done');
     setTimeout(function () { loading.style.display = 'none'; }, 800);
