@@ -1,0 +1,52 @@
+/* 从解压目录验证断网入口、自测按钮、报告下载和状态恢复。 */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { openPage } = require('./browser');
+
+async function verify() {
+  const entry = path.resolve(process.argv[2] || 'dist', 'index.html');
+  fs.accessSync(entry);
+  const { page, browser, errs } = await openPage(1920, 1080);
+  const remote = [];
+  const shot = name => page.screenshot({ path: 'export/' + name + '.jpg', quality: 91 });
+  try {
+    await page.context().setOffline(true);
+    page.on('request', req => { if (/^https?:/.test(req.url())) remote.push(req.url()); });
+    await page.goto(pathToFileURL(entry).href + '?quality=high');
+    await page.evaluate(() => HV.ready);
+    await page.waitForSelector('#loading', { state: 'hidden' });
+    const state = () => page.evaluate(() => [HV.sim.snapshot(), HV.spatial.snapshot(), HV.layers, HV.themes.active]);
+    const before = await state();
+    await shot('offline');
+    await page.locator('#guideButton').click();
+    await page.locator('#demoBench').click();
+    console.log('断网自测已开始', await page.evaluate(() => HV.quality.name));
+    await page.waitForFunction(() => !document.body.classList.contains('testing'), null, { timeout: 370000 });
+    assert.deepEqual(errs, []);
+    assert.ok(await page.locator('#benchReport').isVisible(), await page.locator('#toast').innerText());
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#benchSave').click()]);
+    const file = 'export/bench-release.json';
+    await download.saveAs(file);
+    const { report } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    await shot('bench-report');
+    console.log(await page.locator('#benchReport').innerText());
+    await page.locator('#benchClose').click();
+    assert.deepEqual(await state(), before);
+    const ids = await page.evaluate(() => HV.guide.scenes.map(s => s.id));
+    assert.equal(ids.length, 8);
+    assert.equal(ids.reduce((n, id) => n + report[id].n, 0), report.full.n);
+    assert.ok(report.full.seconds >= 175);
+    await page.locator('#btnGalleryTop').click();
+    await page.locator('#gGrid img').evaluateAll(imgs => Promise.all(imgs.map(img => {
+      img.loading = 'eager';
+      return img.decode();
+    })));
+    assert.deepEqual(remote, []);
+    assert.deepEqual(errs, []);
+    console.log('通过 · 断网全程、八段帧数、JSON、状态恢复、图集解码，未请求网络资源');
+    assert.ok(report.full.fps >= 25, '整轮平均帧率低于 25 FPS');
+  } finally { await browser.close(); }
+}
+verify().catch(e => { console.error(e); process.exitCode = 1; });
