@@ -2,7 +2,7 @@
 const { execFileSync } = require('node:child_process');
 const { statSync } = require('node:fs');
 const { ROOT } = require('./project');
-const output = 'house-source-v29.1.zip';
+const output = 'house-source-v29.2.zip';
 execFileSync('git', [
   'archive', '--format=zip', '--prefix=goodhourse-3D/', '-o', output, 'HEAD', '--',
   'index.html', 'export.html', '启动本地预览.bat', 'package.json', 'package-lock.json', 'tsconfig.json',
