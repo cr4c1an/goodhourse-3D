@@ -41,6 +41,7 @@ const COLORS = {
   fs.mkdirSync(REP, { recursive: true });
 
   // 只在本次导出页忽略覆盖表，检查失败也不改源码。
+  require('./bundle').bundle();
   const { browser, page, errs } = await openPage();
 
   await page.goto(exportURL + '?baseline', { waitUntil: 'load', timeout: 180000 });
@@ -148,6 +149,7 @@ const COLORS = {
     ''
   ].join('\n');
   fs.writeFileSync(FIXPATH, fixesSrc, 'utf8');
+  if (apply) require('./bundle').bundle();
 
   console.log(JSON.stringify({
     objects: result.semantics.total_objects,

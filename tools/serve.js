@@ -11,7 +11,12 @@ const mime = {
 };
 
 function serve({ root = ROOT, port = 0, watch = false } = {}) {
-  let files = runtimeFiles(root);
+  function allowed() {
+    const files = runtimeFiles(root);
+    if (root === ROOT) files.add('export.html').add('build/author.js');
+    return files;
+  }
+  let files = allowed();
   const clients = new Set();
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -27,7 +32,7 @@ function serve({ root = ROOT, port = 0, watch = false } = {}) {
     fs.readFile(path.join(root, file), (err, buf) => {
       if (err) return res.writeHead(404).end();
       res.writeHead(200, { 'Content-Type': mime[path.extname(file)], 'Cache-Control': 'no-cache' });
-      if (watch && file === 'index.html') {
+      if (watch && file.endsWith('.html')) {
         const reload = '<script>new EventSource("/__reload").onmessage = () => location.reload();</script>';
         return res.end(buf.toString().replace('</body>', reload + '</body>'));
       }
@@ -40,7 +45,7 @@ function serve({ root = ROOT, port = 0, watch = false } = {}) {
       if (!files.has(file)) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
-        files = runtimeFiles(root);
+        files = allowed();
         clients.forEach(res => res.write('data: reload\n\n'));
       }, 200);
     }

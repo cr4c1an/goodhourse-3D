@@ -8,9 +8,17 @@ const dist = path.join(ROOT, 'dist');
 require('./bundle').bundle();
 const generated = inlineModels();
 const files = runtimeFiles();
-files.add('preview.png');
-files.add('README.md');
-files.add('CONTRIBUTING.md');
+files.add('assets/people/LICENSE.md');
+for (const name of fs.readdirSync(path.join(ROOT, 'assets/samples'))) files.add('assets/samples/' + name);
+const notices = ['three/LICENSE', 'three-mesh-bvh/LICENSE', 'echarts/LICENSE', 'echarts/NOTICE',
+  'zrender/LICENSE', 'tslib/LICENSE.txt', 'tslib/CopyrightNotice.txt'];
+for (const name of notices) {
+  const file = 'licenses/' + name;
+  generated[file] = fs.readFileSync(path.join(ROOT,'node_modules',name));
+  files.add(file);
+}
+generated['启动演示.bat'] = '@echo off\r\nstart "" "%~dp0index.html"\r\n';
+files.add('启动演示.bat');
 for (const file of files) {
   if (!(file in generated)) fs.accessSync(path.join(ROOT, file));
 }
@@ -28,12 +36,16 @@ const guide = [
   '好房子 · 三维可视化系统',
   '',
   '解压整个文件夹后，用 Edge 或 Chrome 双击打开 index.html，无需联网。',
-  '也可将整个文件夹放到静态 HTTP 服务中，保留 models、src、lib 与 renders 的目录结构。',
+  '也可将整个文件夹放到静态 HTTP 服务中，保留 models、src、build 与 renders 的目录结构。',
   '按 1–6 切换概览、安全、舒适、绿色、智慧、分布，Esc 取消选择。',
   '右上角可切换画质，切换后重新加载。按 P 或点击 FPS 查看实测帧时间。',
   '默认左键旋转，右键平移，滚轮缩放。底栏提供室内视点和图层开关。',
-  '按 WASD 行走，左键拖动原地转头，Q 降低、E 升高，Shift 加速，Esc 退出。',
-  '行走可穿墙。找不到方向时，在概览底栏点全景或重新选择房间。',
+  '左侧行走从入口或最近的室内机位落地。WASD 移动，左拖转头，R 开关门，Shift 加速。',
+  'F 切换步行和飞行。飞行时 Q 降低、E 升高。Esc 退出。H 隐藏或显示界面。',
+  '顶部「家庭的一天」可按场景点播或连续演示。空格暂停，手动接管后可继续，退出恢复入场状态。',
+  '「建筑工具」可对比采光、剖开住宅、演示轮椅通行、巡检水泵，或导入本地模型。',
+  'assets/samples 提供两个样例。园灯须同时选 OBJ、MTL 和 BMP，盆松只选 FBX。',
+  '所有数值、设备联动、呼叫和疏散均为课程模拟。未连接真实设备与外部服务。',
   '右上角实景图集收录 ' + photos + ' 张离线渲染图。',
   '源工程与开发工具另外提供。'
 ].join('\r\n');

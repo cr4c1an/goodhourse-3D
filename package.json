@@ -6,12 +6,14 @@
   },
   "scripts": {
     "dev": "node tools/serve.js",
-    "check": "node tools/check.js",
+    "check": "tsc --noEmit && node tools/check.js && node tools/test-sim.cjs && node tools/test-space.cjs",
     "embed": "node tools/embed-assets.js",
     "build": "node tools/build-dist.js",
-    "bench": "node tools/bench.js",
-    "test": "node tools/check.js && node tools/build-dist.js && node tools/smoke.js",
-    "pack:win": "node tools/build-dist.js && python tools/zip-dist.py"
+    "bench": "node tools/bundle.js && node tools/bench.js",
+    "test": "tsc --noEmit && node tools/check.js && node tools/test-sim.cjs && node tools/test-space.cjs && node tools/build-dist.js && node tools/test-import.cjs && node tools/smoke.js",
+    "pack:win": "node tools/build-dist.js && python tools/zip-dist.py",
+    "bench:demo": "node tools/bundle.js && node tools/bench.js high --demo",
+    "bake:prepare": "node tools/export-shell.cjs"
   },
   "devDependencies": {
     "playwright-core": "1.62.1"

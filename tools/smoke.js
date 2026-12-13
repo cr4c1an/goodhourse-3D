@@ -75,6 +75,8 @@ async function run() {
       assert.deepEqual(errs, []);
       console.log('通过', entry === local ? 'file' : 'http', state.house.meshes, '住宅网格，', state.site, '场地网格');
     }
+    await page.evaluate(require('./test-residents.cjs'));
+    console.log('通过 · 全天居民动线、人数、脚底高度、步态和远近景切换');
     const shadow = await page.evaluate(async () => {
       const { renderer, camera, controls, scene } = HV.app;
       const next = () => new Promise(requestAnimationFrame);
@@ -225,6 +227,12 @@ async function run() {
     assert.deepEqual(errs, []);
     console.log('通过 · 呼叫、开窗、雨水、影音、图集');
 
+    await page.goto(local + '?quality=preview');
+    await page.evaluate(() => HV.ready);
+    await page.waitForSelector('#loading', { state: 'hidden' });
+    await require('./test-controls.cjs')(page);
+    await require('./test-tour.cjs')(page);
+    assert.deepEqual(errs, []);
     const first = await checkLayout(page);
     const second = await checkLayout(page);
     assert.deepEqual(errs, []);
