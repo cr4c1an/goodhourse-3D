@@ -216,7 +216,7 @@ export function rainTank() {
   scene.add(new T.Mesh(mergeBufferGeometries([...elbows,
     pipe(.074, .062, 7.9, -.21, 4.18), pipe(.074, .077, 7.9, -.1, 5.49, 'z'),
     pipe(.074, .077, 7.79, -.1, 5.6, 'x'), pipe(.074, .077, 7.31, -.1, 5.6, 'x'),
-    pipe(.086, .075, 7.2, -.1, 5.6)
+    pipe(.086, .44, 7.2, -.28, 5.6)
   ]), enamel));
   batch(pit, enamel, [
     new T.SphereGeometry(.074, 14, 8).translate(8.57, -.75, 3.4),
@@ -265,12 +265,10 @@ export function rainTank() {
   const text = label.el.querySelector('span');
   label.check = () => pit.visible && HV.layers.labels;
   let previous = false;
-  const originalGround = HV.house.ground.visible;
   pit.visible = tank.visible = false;
   function update(cut: boolean, volume: number) {
     if (cut !== previous) {
       for (const { mesh, original, section } of turf) mesh.geometry = cut ? section : original;
-      HV.house.ground.visible = originalGround && !cut;
       pit.visible = tank.visible = cut;
       cap.visible = !cut;
       previous = cut;

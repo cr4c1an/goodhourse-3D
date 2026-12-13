@@ -1164,7 +1164,8 @@ import { rainTank } from './underground';
     TH._compLabels = HV.house.comps.map(function (c) {
       const p = new T.Vector3();
       c.obj.getWorldPosition(p);
-      p.y += 0.32;
+      p.y += c.data.type === 'hydrant' ? 1.12 : c.data.type === 'extinguisher' ? .74 :
+        c.data.name.includes('烟感') ? -.2 : .32;
       const l = app.addLabel(c.data.name.replace(/（.*?）/g, ''), p, 'ok');
       l.data = c.data;
       l.key = KEYLBL.some(function (k) { return c.data.name.indexOf(k) >= 0; });

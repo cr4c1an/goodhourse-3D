@@ -95,7 +95,7 @@
       lamps: [],
       comps: [],
       devices: { pv: new T.Object3D() },
-      glb: true, ready: null, ground: null, glass: 0, furnitureCount: 0,
+      glb: true, ready: null, glass: 0, furnitureCount: 0,
       loaded: false,
       error: null,
       stats: null
@@ -174,16 +174,7 @@
         }
       });
 
-      // 4) 补草地（导出时为控包围盒剔除了 r=46 圆盘）
-      if (HV.mat && HV.mat.grass) {
-        const g = new T.Mesh(new T.CircleGeometry(46, 72), HV.mat.grass);
-        g.name = 'Ground_Grass';
-        g.rotation.x = -Math.PI / 2;
-        g.position.y = SIZE.GY - 0.002;
-        g.receiveShadow = true;
-        root.add(g);
-        house.ground = g;
-      }
+      // 草坪由场地模型提供，住宅不再叠加另一层地面。
 
       // 5) 窗
       const miss = { win: 0, door: 0, comp: 0, lamp: 0, pv: 0 };

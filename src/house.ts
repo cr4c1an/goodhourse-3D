@@ -997,8 +997,8 @@
           loc: '厨房', extra: lever
         });
       })();
-      // 灭火器
-      [[1.55, 0.4, 3.3], [5.6, 0.4, -4.2]].forEach(function (p, i) {
+      // 源模型卧室墙在 x=1.8，展示页随通道扩宽把墙和玄关灭火器东移 0.5 m。
+      [[1.59, 0.02, 3.54], [2.28, 0.02, -4.22]].forEach(function (p, i) {
         const g = new T.Group();
         g.position.set(p[0], p[1], p[2]); gF1.add(g);
         U.cyl({ r: 0.09, h: 0.5, mat: new T.MeshStandardMaterial({ color: 0xc8352c, roughness: 0.5 }), y: 0.25, parent: g });

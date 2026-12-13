@@ -1,7 +1,7 @@
 // CPU 回归。用正式 GLTFLoader 解析住宅和实际顶点，只跳过浏览器图片解码。
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const { transformSync } = require('esbuild');
+const { buildSync, transformSync } = require('esbuild');
 
 (async () => {
   const T = await import('three');
@@ -25,6 +25,8 @@ const { transformSync } = require('esbuild');
     }
   }));
   const { scene: root } = await loader.parseAsync(source.buffer.slice(source.byteOffset, source.byteOffset + source.length), '');
+  const yard = fs.readFileSync('models/site_web.glb');
+  const { scene: site } = await loader.parseAsync(yard.buffer.slice(yard.byteOffset, yard.byteOffset + yard.length), '');
   const find = name => root.getObjectByName(name);
   const nodes = new Map();
   root.traverse(o => { if (o.name.startsWith('HV')) nodes.set(o.name.slice(0, 6), o); });
@@ -32,17 +34,82 @@ const { transformSync } = require('esbuild');
   HV.house = {
     root,
     groups: { g1: find('F1'), g2: find('F2'), gExt: find('EXT'), gStair: find('STAIR'), gRoof: find('ROOF'), gFacade: find('FACADE') },
-    comps: meta.comps.map(c => ({ obj: match(c.node) })),
+    lamps: meta.lamps.map(l => ({ group: match(l.node) })),
+    comps: meta.comps.map(c => ({ obj: match(c.node), data: c.data })),
     doors: meta.doors.map(d => ({ ...d, hinge: match(d.node) })),
     windows: meta.windows.map(w => ({ ...w, [w.kind === 'slide' ? 'panel' : 'hinge']: match(w.node) }))
   };
-  for (const name of ['surfaces', 'spatial-world']) {
+  for (const name of ['surfaces', 'curation', 'spatial-world']) {
     const code = fs.readFileSync('src/' + name + '.ts', 'utf8');
     new Function(transformSync(code, { loader: 'ts' }).code)();
   }
-  HV.correctSurfaces(HV.house);
+  HV.quality = { detail: 0 };
+  HV.curateHouse();
+  const fixtures = buildSync({
+    entryPoints: ['src/fixtures.ts'], bundle: true, external: ['three'],
+    format: 'cjs', platform: 'node', write: false
+  });
+  const mod = { exports: {} };
+  new Function('module', 'require', fixtures.outputFiles[0].text)(mod, require);
+  mod.exports.fitFixtures(HV.house, site);
   const s = HV.spatial, p = s.points;
   s.init(HV.house);
+  // 量真实网格与所在支撑面的间隙。只验需要接触的零件，壁挂件不可统一落地。
+  const box = o => new T.Box3().setFromObject(o, true);
+  function touch(a, b, label) {
+    assert.ok(Math.abs(a - b) < .0001, label + ' 接缝 ' + ((a - b) * 1000).toFixed(2) + ' mm');
+  }
+  function onTop(o, support) {
+    const b = box(o), base = box(support);
+    touch(b.min.y, base.max.y, o.name);
+    const center = b.getCenter(new T.Vector3());
+    assert.ok(center.x >= base.min.x && center.x <= base.max.x &&
+      center.z >= base.min.z && center.z <= base.max.z, o.name + ' 偏离支撑面');
+  }
+  const lawn = site.getObjectByName('SITE_lawn_right'), paving = site.getObjectByName('CTX_FORECOURT');
+  assert.ok(!site.getObjectByName('CTX_NUMBER') || site.getObjectByName('CTX_PIER_L'));
+  onTop(find('HydrantBody'), lawn);
+  onTop(find('mesh_6210'), find('HydrantBody'));
+  assert.equal(find('HydrantBody').userData.comp.type, 'hydrant');
+  onTop(match('HVC007'), find('mesh_0023'));
+  onTop(match('HVC008'), find('mesh_0027'));
+  assert.ok(!box(match('HVC008')).intersectsBox(box(find('FUR_KITCHEN_BASE_01'))));
+  assert.ok(!box(match('HVC007')).intersectsBox(box(find('mesh_0391'))));
+  for (const n of [6192, 6196, 6200]) onTop(find('mesh_' + n), n === 6196 ? paving : lawn);
+  for (const n of [6230, 6240, 6250, 6260]) {
+    onTop(find('grp_' + n), n === 6260 ? lawn : paving);
+    onTop(find('mesh_' + (n + 6)), find('mesh_' + (n + 4)));
+  }
+  onTop(find('TankBase'), find('mesh_1485'));
+  onTop(find('mesh_1813'), find('TankBase'));
+  touch(box(match('HVC010')).max.x, box(find('mesh_0389')).min.x, '应急灯背板');
+  touch(box(match('HVC005')).max.z, box(find('mesh_0363')).min.z, '可燃气体探测器背板');
+  ['0443', '0435', '0445', '1489', '1485'].forEach((id, i) => {
+    const smoke = box(match('HVC00' + i));
+    touch(smoke.max.y, box(find('mesh_' + id)).min.y, '烟感 ' + i);
+    assert.ok(HV.house.lamps.every(l => !box(l.group).intersectsBox(smoke)));
+  });
+  for (const n of [3503, 3617, 5216]) {
+    const top = box(find('metal_chrome_' + (n + 2))).min.y;
+    touch(top, box(find('metal_chrome_' + n)).max.y, '龙头弯管');
+    touch(top, box(find('metal_chrome_' + (n + 4))).max.y, '龙头出水口');
+  }
+  assert.equal(find('DEC_DINING_PENDANT_01').parent.name, 'FURN1');
+  onTop(find('mesh_2661'), find('metal_black_matte_4134'));
+  onTop(find('metal_black_matte_2879'), find('mesh_0015'));
+  onTop(find('wood_walnut_v_2881'), find('metal_black_matte_2879'));
+  for (const id of [4166, 4168, 4170, 4172, 4174]) {
+    onTop(find('metal_black_matte_' + id), find('fab_rug_wool_4638'));
+  }
+  for (const name of ['grp_2817', 'DEC_LIVING_BOOKS_01']) {
+    let support = find('wood_oak_2805');
+    for (const book of find(name).children.slice().sort((a, b) => a.position.y - b.position.y)) {
+      onTop(book, support);
+      support = book;
+    }
+  }
+  console.log('通过 · 消防设备与支撑面、庭院灯、壁挂与吸顶件、龙头、吊线、家具和茶几陈设');
+
   const eye = point => new T.Vector3(...point).add(new T.Vector3(0, 1.5, 0));
   let checked = 0;
   for (const [a, start] of Object.entries(p)) {

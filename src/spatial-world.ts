@@ -128,6 +128,10 @@ function createSpatialWorld() {
     span(mesh(391), 'z', 2.6, 2, 4.5);
     get('DEC_BED1_CURTAIN_01').position.x += .32;
     get('DEC_LIVING_GALLERY_01').position.x += .5;
+    // 卧室西墙移动后，应急灯背板也要贴上门楣。
+    const emergency = house.comps.find(c => c.obj.name.startsWith('HVC010')).obj;
+    emergency.position.x = mesh(389).position.x - .06 - .03;
+    emergency.rotation.y = Math.PI;
     const panel = house.comps.find(c => c.obj.name.startsWith('HVC014')).obj;
     panel.position.set(2.22, 1.4, 2.4);
     panel.rotation.y = Math.PI;

@@ -55,11 +55,6 @@ import { turf } from './landscape';
 
     app.scene.add(site);
 
-    // 场地已带草坪，隐藏旧的单色圆盘，避免 z-fighting / 双重地面
-    app.scene.traverse(function (o) {
-      if (o.name === 'Ground_Grass') o.visible = false;
-    });
-
     HV.siteLoaded = true;
     HV.siteMeshes = meshes;
     return site;

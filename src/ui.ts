@@ -209,7 +209,9 @@
     HV._hi.visible = !!selected;
     if (selected) {
       const p = new T.Vector3();
-      selected.obj.getWorldPosition(p);
+      const floorDevice = data.type === 'hydrant' || data.type === 'extinguisher';
+      const anchor = floorDevice ? HV.house.comps.find(c => c.data === data).obj : selected.obj;
+      anchor.getWorldPosition(p);
       const pump = data.type === 'pump';
       beam.visible = !pump;
       ring.material.depthTest = pump;

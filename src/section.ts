@@ -56,7 +56,7 @@ export function sectionGeometry(geometry: T.BufferGeometry) {
       if (Array.isArray(m)) layers.push(...m);
       else {
         layers.push(m);
-        if (building && (!o.userData.comp || ['part','furniture'].includes(o.userData.comp.type)) && !m.transparent && !o.userData.ground && o !== HV.house.ground) meshes.set(o, m);
+        if (building && (!o.userData.comp || ['part','furniture'].includes(o.userData.comp.type)) && !m.transparent && !o.userData.ground) meshes.set(o, m);
       }
     });
   }

@@ -517,14 +517,15 @@
 
   FN.books = function (n, mat, maxW) {
     const g = new T.Group();
-    let x = 0;
+    let x = 0, y = 0;
     const mw = maxW || 0.24;
     for (let i = 0; i < n; i++) {
       const t = 0.016 + rnd() * 0.022;
       const w = 0.16 + rnd() * 0.1;
       const h = 0.022 + rnd() * 0.012;
       bx(g, mat || [F.bookA, F.bookB, F.bookC, F.bookD, F.bookE][(rnd() * 5) | 0],
-        w, h, mw * 0.8, x + w / 2, i * h, 0, { shadow: false });
+        w, h, mw * 0.8, x + w / 2, y + h / 2, 0, { shadow: false });
+      y += h;
       x += (rnd() - 0.5) * 0.01;
     }
     return g;
@@ -687,7 +688,7 @@
       });
     });
     // 陈设：书 + 托盘 + 小碗
-    const bs = FN.books(3, null, 0.20); bs.position.set(-w / 2 + 0.28, h + 0.024, 0.02); bs.rotation.y = 0.2; g.add(bs);
+    const bs = FN.books(3, null, 0.20); bs.position.set(-w / 2 + 0.28, h + 0.0225, 0.02); bs.rotation.y = 0.2; g.add(bs);
     const tr = FN.tray(0.30, 0.20, F.walnut); tr.position.set(0.10, h + 0.024, 0.0); g.add(tr);
     const bw = FN.bowl(0.055, F.blackClay, F.leafA); bw.position.set(0.12, h + 0.034, 0.0); g.add(bw);
     const cd = FN.candle(0.10, 0.035); cd.position.set(0.27, h + 0.034, -0.03); g.add(cd);
@@ -736,9 +737,9 @@
     // 木格栅背板（贴图表现竖条，避免 40 根独立条）
     const panel = bx(g, F.slat, 0.10, 1.62, w, 0, 0.42 + 0.81, 0);
     panel.receiveShadow = true;
-    // 金属收边（上下）
+    // 顶部收边、柜底内缩踢脚
     bx(g, F.black, 0.11, 0.018, w, 0, 0.42 + 1.62, 0);
-    bx(g, F.black, 0.11, 0.018, w, 0, 0.42, 0);
+    bx(g, F.black, 0.34, 0.04, w - 0.22, -0.25, 0.02, 0);
     // 矮柜
     bx(g, F.walnutV, 0.40, 0.40, w - 0.10, -0.25, 0.24, 0);
     bx(g, F.black, 0.42, 0.02, w - 0.10, -0.25, 0.45, 0, { shadow: false });
@@ -1057,7 +1058,7 @@
     bx(g, F.steel, w, 0.05, w * 0.55, 0, -0.36, 0);
     bx(g, F.black, w * 0.94, 0.012, w * 0.5, 0, -0.39, 0, { shadow: false });
     // 烟道
-    bx(g, F.steel, w * 0.34, 0.55, w * 0.30, 0, 0.28, -0.02);
+    bx(g, F.steel, w * 0.34, 0.55, w * 0.30, 0, 0.275, -0.10);
     return g;
   };
 
@@ -1076,17 +1077,17 @@
 
   FN.faucet = function (tall) {
     const g = new T.Group();
-    const h = tall ? 0.14 : 0.13;
+    const h = tall ? 0.18 : 0.13;
     cy(g, F.chrome, 0.021, 0.024, h, 0, h / 2, 0, { seg: 14 });
     // 弯头出水
-    const arc = new T.Mesh(new T.TorusGeometry(0.075, 0.018, 8, 16, Math.PI * 0.62), F.chrome);
-    arc.position.set(0, h, 0);
-    arc.rotation.set(0, 0, Math.PI * 0.18);
+    const arc = new T.Mesh(new T.TorusGeometry(0.075, 0.018, 8, 24, Math.PI), F.chrome);
+    arc.position.set(0, h, 0.075);
+    arc.rotation.set(0, -Math.PI / 2, 0);
     arc.castShadow = true;
     g.add(arc);
-    cy(g, F.chrome, 0.014, 0.014, 0.05, 0.062, h + 0.055, 0, { seg: 10 });
+    cy(g, F.chrome, 0.014, 0.014, 0.05, 0, h - 0.025, 0.15, { seg: 10 });
     // 手柄
-    cy(g, F.chrome, 0.012, 0.012, 0.09, 0.075, h * 0.42, 0, { rz: -0.5, seg: 8, shadow: false });
+    cy(g, F.chrome, 0.012, 0.012, 0.09, 0.036, h * 0.42, 0, { rz: -0.5, seg: 8, shadow: false });
     return g;
   };
 
@@ -1172,7 +1173,7 @@
     basin.castShadow = true; basin.receiveShadow = true;
     g.add(basin);
     cy(g, F.steel, 0.024, 0.024, 0.006, 0, h + 0.035, 0.01, { seg: 12, shadow: false });
-    const fc = FN.faucet(true); fc.position.set(0, h + 0.03, -d / 2 + 0.10); g.add(fc);
+    const fc = FN.faucet(true); fc.position.set(0, h + 0.03, -d / 2 + 0.026); g.add(fc);
     return g;
   };
 
@@ -1416,7 +1417,7 @@
     for (let i = 0; i < 5; i++) {
       const a = i * Math.PI * 2 / 5;
       const l = bx(g, F.black, 0.045, 0.035, 0.30, Math.cos(a) * 0.15, 0.06, Math.sin(a) * 0.15);
-      l.rotation.y = -a;
+      l.rotation.y = Math.PI / 2 - a;
     }
     cy(g, F.black, 0.03, 0.035, 0.36, 0, 0.24, 0, { seg: 10 });
     // 座
@@ -1651,6 +1652,7 @@
       obj.updateMatrixWorld(true);
       const lb = new T.Box3().setFromObject(obj);
       obj.rotation.y = ry || 0;
+      // 保留旧 GLB 导出的遍历编号，餐厅吊灯载入后由 curateFurniture 归到一层。
       (y > 2 ? gF2 : gF1).add(obj);
       obj.updateMatrixWorld(true);
       const data = {
@@ -1658,7 +1660,7 @@
         status: 'ok',
         fn: (ROOMS[roomKey] ? ROOMS[roomKey].label : '') + ' · ' + (opt.note || '成套家具'),
         maint: '家具 / 软装资产，可在 Three.js 中单独选中；源文件 src/furniture.js',
-        loc: y > 2 ? '二层' : '一层'
+        loc: y >= house.size.CEIL1 ? '二层' : '一层'
       };
       obj.userData.comp = data;
       obj.traverse(function (o) { if (o.isMesh) o.userData.comp = data; });
@@ -1683,7 +1685,7 @@
     put('LIVING', 'LIVING', 'FUR_LIVING_RUG_01', '羊毛地毯', FN.rug(3.30, 2.40, F.wool), -4.20, Y1, 2.10, 0, { soft: true, note: '手工羊毛，包边' });
     put('LIVING', 'LIVING', 'FUR_LIVING_CTABLE_01', '实木茶几', FN.coffeeTable(1.10, 0.62), -3.98, Y1, 2.26, 0, { note: '白橡木，含书/托盘/器皿' });
     put('LIVING', 'LIVING', 'FUR_LIVING_CHAIR_01', '休闲单椅', FN.loungeChair(F.boucle), -3.45, Y1, 1.22, 0, { note: '羊羔绒环抱单椅' });
-    put('LIVING', 'LIVING', 'FUR_LIVING_MEDIA_01', '电视隔断墙与影音柜', FN.mediaWall(1.90), -1.98, Y1, 2.00, 0, { note: '胡桃木格栅 + 悬挑矮柜 + 电视' });
+    put('LIVING', 'LIVING', 'FUR_LIVING_MEDIA_01', '电视隔断墙与影音柜', FN.mediaWall(1.90), -1.98, Y1, 2.00, 0, { note: '胡桃木格栅 + 落地矮柜 + 电视' });
     put('LIVING', 'LIVING', 'FUR_LIVING_LAMP_01', '落地灯', FN.floorLamp(), -5.62, Y1, 0.86, 0, { note: '亚麻灯罩 + 黑色灯杆' });
     // 窗帘：正面景窗已由 0.92×1.90 开大到 1.84×1.90（x -4.80~-2.96），两幅帘改为分挂窗洞两侧，
     // 各压窗框 40mm，窗洞不再被遮挡。帘高由 2.30 提到 2.56，帘头略高于窗楣（2.62）。
@@ -1693,7 +1695,7 @@
     cy(gF1, F.black, 0.010, 0.010, 2.56, -3.88, Y1 + 2.70, 4.30, { rz: Math.PI / 2, seg: 8, shadow: false });
     put('LIVING', 'DECORATION', 'DEC_LIVING_ART_01', '装饰画（抽象）', FN.wallArt(0.86, 1.06, 0), -5.88, Y1 + 1.62, 1.95, Math.PI / 2, { note: '框 86×106' });
     put('LIVING', 'DECORATION', 'DEC_LIVING_PLANT_01', '客厅绿植', FN.plant(1, 0.90), -4.78, Y1, 3.92, 0.5, { note: '琴叶榕' });
-    put('LIVING', 'DECORATION', 'DEC_LIVING_BOOKS_01', '茶几书册', FN.books(3, null, 0.22), -3.75, Y1 + 0.43, 1.80, 0.5, { soft: true, note: '画册 3 册' });
+    put('LIVING', 'DECORATION', 'DEC_LIVING_BOOKS_01', '茶几书册', FN.books(3, null, 0.22), -3.71, Y1 + 0.4225, 2.06, 0, { soft: true, note: '画册 3 册' });
 
     /* ===================== 一层 · 餐厅 ===================== */
     put('DINING', 'DINING', 'FUR_DINING_TABLE_01', '六人餐桌', FN.diningTable(1.90, 0.95), -4.15, Y1, -2.55, 0, { note: '白橡木 1.9×0.95' });
@@ -1708,7 +1710,7 @@
     put('DINING', 'DINING', 'FUR_DINING_SET_01', '餐具与桌花', st, -4.15, Y1 + 0.76, -2.55, 0, { soft: true, note: '6 人份餐具 + 花器 + 烛台' });
     put('DINING', 'DINING', 'FUR_DINING_SIDEBOARD_01', '餐边柜', FN.sideboard(1.70, 0.44), -1.95, Y1, -4.17, 0, { note: '胡桃木 + 大理石台面' });
     put('DINING', 'DECORATION', 'DEC_DINING_ART_01', '装饰画（色块）', FN.wallArt(1.00, 0.72, 1), -1.95, Y1 + 1.56, -4.38, 0, { note: '框 100×72' });
-    put('DINING', 'DECORATION', 'DEC_DINING_PENDANT_01', '餐桌吊灯', FN.pendantLamp(0.62, 0.22), -4.15, Y1 + 2.06, -2.55, 0, { note: '金属半球罩，距桌面 0.72m' });
+    put('DINING', 'DECORATION', 'DEC_DINING_PENDANT_01', '餐桌吊灯', FN.pendantLamp(0.89, 0.22), -4.15, Y1 + 2.06, -2.55, 0, { note: '金属半球罩，吊线连接餐厅灯盘' });
     put('DINING', 'DECORATION', 'DEC_DINING_PLANT_01', '餐厅绿植', FN.plant(3, 1.10), -5.48, Y1, -3.98, 0.2, { note: '龟背竹' });
     put('DINING', 'DECORATION', 'DEC_DINING_VASE_01', '餐边柜花瓶', FN.vase(0.30, F.blackClay), -1.70, Y1 + 0.765, -4.18, 0, { soft: true, note: '黑陶 + 干枝' });
     // 楼梯旁吧凳（利用楼梯下三角区，不挡动线）
@@ -1718,9 +1720,9 @@
     const run = FN.baseRun(3.22, 0.60, { doors: 5, drawers: false });
     put('KITCHEN', 'KITCHEN', 'FUR_KITCHEN_BASE_01', '地柜与操作台', run, 4.21, Y1, -4.10, 0, { note: '3.22m 地柜 + 石英石台面' });
     put('KITCHEN', 'KITCHEN', 'FUR_KITCHEN_SINK_01', '水槽', FN.sink(0.62, 0.42), 3.05, Y1 + 0.90, -4.10, 0, { soft: true, note: '台下不锈钢单槽' });
-    put('KITCHEN', 'KITCHEN', 'FUR_KITCHEN_FAUCET_01', '龙头', FN.faucet(true), 3.05, Y1 + 0.90, -4.31, 0, { note: '抽拉式高抛龙头' });
+    put('KITCHEN', 'KITCHEN', 'FUR_KITCHEN_FAUCET_01', '龙头', FN.faucet(true), 3.05, Y1 + 0.90, -4.355, 0, { note: '抽拉式高抛龙头' });
     put('KITCHEN', 'KITCHEN', 'FUR_KITCHEN_COOK_01', '灶具', FN.cooktop(0.58, 0.50), 4.85, Y1 + 0.902, -4.11, 0, { note: '四眼电磁灶' });
-    put('KITCHEN', 'KITCHEN', 'FUR_KITCHEN_HOOD_01', '油烟机', FN.hood(0.80), 4.85, Y1 + 1.98, -4.12, 0, { note: '不锈钢锥罩 + 烟道' });
+    put('KITCHEN', 'KITCHEN', 'FUR_KITCHEN_HOOD_01', '油烟机', FN.hood(0.80), 4.85, Y1 + 1.98, -4.19, 0, { note: '不锈钢锥罩 + 烟道' });
     put('KITCHEN', 'KITCHEN', 'FUR_KITCHEN_WALL_01', '吊柜 A', FN.wallCabinet(0.62, 0.70, 0.34, { doors: 1 }), 4.10, Y1 + 1.62, -4.22, 0, { note: '橡木饰面吊柜' });
     put('KITCHEN', 'KITCHEN', 'FUR_KITCHEN_WALL_02', '吊柜 B', FN.wallCabinet(0.54, 0.70, 0.34, { doors: 1 }), 5.55, Y1 + 1.62, -4.22, 0, { note: '橡木饰面吊柜' });
     put('KITCHEN', 'KITCHEN', 'FUR_KITCHEN_TALL_01', '高柜（嵌入式烤箱）', FN.tallUnit(0.68, 2.20, 0.62), 2.21, Y1, -1.86, Math.PI / 2, { note: '烤箱 + 储物' });
@@ -1758,7 +1760,7 @@
 
     /* ===================== 二层 · 书房 ===================== */
     put('STUDY', 'STUDY', 'FUR_STUDY_DESK_01', '书桌', FN.desk(1.80, 0.70), -4.15, Y2, -3.98, 0, { note: '1.8m 橡木书桌 + 抽屉柜' });
-    put('STUDY', 'STUDY', 'FUR_STUDY_CHAIR_01', '办公椅', FN.taskChair(), -4.15, Y2, -3.16, Math.PI, { note: '人体工学转椅' });
+    put('STUDY', 'STUDY', 'FUR_STUDY_CHAIR_01', '办公椅', FN.taskChair(), -4.15, Y2 + 0.012 - 0.0425, -3.16, Math.PI, { note: '人体工学转椅' });
     put('STUDY', 'STUDY', 'FUR_STUDY_SHELF_01', '书柜', FN.bookshelf(2.20, 2.00, 0.36), -2.68, Y2, -3.20, -Math.PI / 2, { note: '通高五层书架 + 藏书' });
     put('STUDY', 'STUDY', 'FUR_STUDY_MON_01', '显示器', FN.monitor(0.62), -4.15, Y2 + 0.74, -4.02, Math.PI, { soft: true, note: '27 寸 + 键鼠' });
     put('STUDY', 'DECORATION', 'DEC_STUDY_LAMP_01', '台灯', FN.deskLamp(), -4.86, Y2 + 0.74, -4.02, 0, { soft: true, note: '金属摇臂台灯' });

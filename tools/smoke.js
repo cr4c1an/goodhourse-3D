@@ -69,6 +69,19 @@ async function run() {
       const state = await page.evaluate(() => ({
         site: HV.siteMeshes, house: HV.house.stats, inline: !!(window.HV_GLB_B64 && window.HVSiteData)
       }));
+      await page.evaluate(() => {
+        // 两个模型并行加载。栓旁最高的可见地面必须是正式草坪，不能被旧草地圆盘盖住。
+        const meshes = [];
+        HV.app.scene.traverseVisible(o => {
+          if (o.isMesh && !o.material.transparent) meshes.push(o);
+        });
+        const ray = new THREE.Raycaster(new THREE.Vector3(-6.45, 0, 5.4), new THREE.Vector3(0, -1, 0));
+        const ground = ray.intersectObjects(meshes, false)[0];
+        const base = new THREE.Box3().setFromObject(HV.house.root.getObjectByName('HydrantBody'));
+        if (ground.object.name !== 'SITE_lawn_right' || Math.abs(ground.point.y - base.min.y) > .0001) {
+          throw Error('栓旁草坪高度错误 ' + ground.object.name + ' ' + ground.point.y);
+        }
+      });
       assert.equal(state.inline, entry === local);
       assert.ok(state.site && state.house.furniture);
       assert.ok(Object.values(state.house.missing).every(n => n === 0));
@@ -149,6 +162,21 @@ async function run() {
       const p = people[0];
       const box = new THREE.Box3().setFromObject(p.root);
       if (Math.abs(box.min.y) > 0.01 || Math.abs(box.max.y - p.height) > 0.03) throw Error('人物站姿离地');
+      // 命中不同子网格时，选中圈都应落在同一件设备的底部。
+      for (const [id, from, height] of [
+        ['HVC009', [-5.38, .52, 7.14], .92], ['HVC009', [-5.38, .52, 7.14], .28],
+        ['HVC007', [.32, .7, 2.42], .32], ['HVC008', [2.35, .82, -2.75], .32]
+      ]) {
+        const c = HV.house.comps.find(c => c.obj.name.startsWith(id));
+        camera.position.fromArray(from);
+        camera.lookAt(c.obj.position.clone().add(new THREE.Vector3(0, height, 0)));
+        camera.updateMatrixWorld();
+        const hit = HV.pickAt(0, 0);
+        if (hit?.data !== c.data) throw Error(id + ' 拾取错误 ' + hit?.obj.name);
+        HV.select(hit.obj, hit.data);
+        if (HV._hi.position.distanceTo(c.obj.position) > .0001) throw Error(id + ' 选中圈偏移');
+      }
+      HV.select(null);
       const top = HV.CAMS.top;
       camera.position.fromArray(top.p);
       controls.target.fromArray(top.t);
@@ -174,7 +202,7 @@ async function run() {
       comfort.setHour(12);
       if (fill.value <= night) throw Error('室内补光未随时间更新');
     });
-    console.log('通过 · 人物接地、剖切拾取、昼夜补光');
+    console.log('通过 · 人物接地、设备拾取与选中圈、剖切拾取、昼夜补光');
     async function trigger(theme, name) {
       await page.locator('[data-theme="' + theme + '"]').click();
       await page.locator('#dock').getByRole('button', { name, exact: true }).click();
