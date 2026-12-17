@@ -1,0 +1,51 @@
+{
+  "view": [
+    1920,
+    1080
+  ],
+  "demo": false,
+  "quality": "auto",
+  "preset": "均衡",
+  "aa": "FXAA",
+  "fixed": false,
+  "devicePixelRatio": 1,
+  "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x000046A3) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "report": {
+    "overview": {
+      "n": 60,
+      "seconds": 1,
+      "fps": 59.9,
+      "medianMs": 16.6,
+      "p95Ms": 19.1,
+      "slow40ms": 0,
+      "maxMs": 30.5,
+      "calls": 482,
+      "minWidth": 1600,
+      "maxWidth": 1600
+    },
+    "orbit": {
+      "n": 60,
+      "seconds": 1,
+      "fps": 59.93,
+      "medianMs": 16.4,
+      "p95Ms": 20.5,
+      "slow40ms": 0,
+      "maxMs": 22.2,
+      "calls": 482,
+      "minWidth": 1600,
+      "maxWidth": 1600
+    },
+    "daylight": {
+      "n": 60,
+      "seconds": 0.99,
+      "fps": 60.33,
+      "medianMs": 16.2,
+      "p95Ms": 21.6,
+      "slow40ms": 0,
+      "maxMs": 31.8,
+      "calls": 498,
+      "minWidth": 1600,
+      "maxWidth": 1600
+    }
+  }
+}

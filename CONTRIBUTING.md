@@ -1,6 +1,6 @@
 # 协作与回归
 
-沿用已有提交风格。在自己的 fork 按一轮改动建分支，例如 `v29-final`。英文类型后接中文摘要，例如 `fix: 剖切后仅拾取可见构件`。工具、行为修复、功能与验证分开提交。交互变动同步到 [验收说明](docs/v29-验收.md)。
+沿用已有提交风格。在自己的 fork 按一轮改动建分支，例如 `v30-lighting`。英文类型后接中文摘要，例如 `fix: 剖切后仅拾取可见构件`。工具、行为修复、功能与验证分开提交。交互变动同步到 [验收说明](docs/v30-验收.md)。
 
 ## 两个入口
 
@@ -19,6 +19,8 @@
 | 建模页面家具布局 | `node tools/qa-spatial.js` 预览报告和截图，采用建议时追加 `--apply` 更新覆盖表 |
 | 建筑几何 | 构建后用 `node tools/export-glb.js export/house.glb building` 试导出，再用 `node tools/verify-glb.js export/house.glb` 回读 |
 | 短时性能对照 | `npm run bench -- high --1080 --fixed` 采样概览、环绕和动态日照。去掉 `--fixed` 允许自适应 |
+| 同机位版本对照 | `node tools/bench-views.cjs "D:\旧版\house-viewer" dist`。画布固定，输出 `export/views.json` |
+| 重拍实时图集 | `npm run capture:live` 在 `export/live` 输出七个机位。复核后同步到 `renders/live` 并重新构建 |
 | 演示验收 | `npm run bench:demo` 连续八段。保留 GPU、画布大小、帧数、均值、P95、最大帧间隔与超过 40 ms 的帧数 |
 
 ## 验收压缩包
@@ -27,15 +29,36 @@
 2. 在源码目录执行 `npm run test:release -- "D:\演示\house-viewer"`，替换为实际路径。记录保存在 `export/bench-release.json`，首页和成绩表在同目录。用实测的视口、画布宽度和设备信息更新验收文档。
 3. 提交后运行 `npm run pack:source`。此命令只归档 Git 的 `HEAD`。解压后用 `npm ci`、`npm run check` 和 `npm run build` 验证另一份工程。归档本身不含 Git 历史。
 
-## 建筑与灯位变动后重烘
+## 启动和着色器
 
-日常修改 UI、时间线、设备参数无需 Blender。改变静态板件、位置、灯位或顶点顺序时，先让 `npm run bake:prepare` 通过本机 Edge 从准备好的展示场景提取 `export/shell.json`。提取过程跳过旧光照图绑定。使用 Blender 4.5 的 Cycles 烘焙，在仓库根目录运行以下命令。
+`tools/bundle.js` 使用 `tools/three-programs.cjs` 在 `build/` 生成锁定版本 Three.js r147 的构建副本，延后链接检查与 uniform 查询，保留原有编译日志。浏览器支持 `KHR_parallel_shader_compile` 时按帧查询完成状态，其他设备会同步检查。安装目录中的依赖保持原状。更新 Three.js 时核对该步骤与 `src/sun-shadow.ts` 对深度附件的设置。若新版自带并行编译接口，优先使用官方实现。
+
+`HV.perf.prepare` 在首帧之前提交场景的材质，包括隐藏的图层、导览设备和采光格网。CPU 在此期间准备采光曲线。参与剖切的材质另外编译单平面分支，加载层关闭前实际绘制一次剖面并恢复，准备阴影通道临时生成的深度材质。首次进入室内或开启设备时有明显停顿，先对照 `npm run test:release` 的分段最长帧，再检查入场前后 `renderer.info.programs` 有没有新材质。演示机自测从点击按钮开始计时，初始加载耗时单独打印。
+
+## 重新计算间接光和反射
+
+日常开发直接使用仓库中的 `models/lightmap.js` 与 `models/reflections.js`。演示环境只需浏览器。改动静态几何、顶点顺序、灯具、灯位或反射率时重算两份文件。若只改了天空、植被、探针位置或玻璃以外的材质外观，可单独更新反射。
+
+### 静态照明
+
+在开发机安装带 OpenMP 的 C++17 编译器、Python 3 和 Pillow。下例使用 PowerShell 和 MinGW-w64 的 `g++`。先按上文装好 npm 依赖。完整图集的传输关系约需 10.8 GiB，连同场景和临时缓冲建议预留 16 GiB 以上的空闲内存。可按机器余量设置线程数。
 
 ```powershell
 npm run bake:prepare
-blender -b --factory-startup -t 4 --python-exit-code 1 -P tools/bake-light.py -- --gpu --samples 64 --output export/lightmap.js
+Push-Location export
+g++ -std=c++17 -O3 -fopenmp -march=native ../tools/bake.cpp -o bake.exe
+$env:OMP_NUM_THREADS = "8"
+.\bake.exe 256 4
+python ../tools/encode-light.py
+Pop-Location
+npm run bake:pack
+npm run bake:probes
+npm test
 ```
 
-`--gpu` 使用可见的 CUDA 设备，CPU 烘焙去掉该参数。保留 `models/house_optimized.glb` 和 `models/house_meta.json` 供绑定检查。核对 `export/lightmap.png` 的三个通道后，复制 `export/lightmap.js` 至 `models/lightmap.js` 并运行 `npm test`。在「建筑工具 → 剖面」核对 UV2、环境遮蔽、天空漫反射和室内光。离线图与运行时匹配依赖相同的节点名与顶点顺序。
+1. `bake:prepare` 从 Edge 中已完成摆位修正的展示场景导出 `export/scene.json`，再展开 UV2，写出 `atlas.json` 和 `scene.bin`。`shell.json` 只记录剖切板件。
+2. `bake.cpp` 以 `scene.bin` 为输入。每个有效纹素取 256 个余弦加权的半球方向，缓存首个命中，重用四次漫反射。输出 `light.rgba` 和 `charts.bin`。可将可执行文件和输入放在独立的工作目录运行。编码后的 `light.png` 和 `charts.bin` 必须配套放回原来的 `export` 目录。
+3. `bake:pack` 将图集、顶点传输、回路编号和接缝索引写入 `models/lightmap.js`。修改采样数或反弹次数后，直接执行 `node tools/light-atlas.cjs pack 采样数 反弹次数` 记录真实参数。显存与内存受限时，预览可用 `node tools/light-atlas.cjs 2048` 配合 `.\bake.exe 32 2`，交付前恢复完整烘焙。
+4. `bake:probes` 在本机 Edge 读取新光照图，按 `src/probes.json` 的中心、包围盒半长和灯号捕获两组反射。拍摄时隐藏人物、窗玻璃、水面与镜子。`models/reflections.js` 保存有边距的八面体投影图集。只改变时刻、天气和开关状态时由着色器混合两组数据。
 
-提交前查看 `git status`，排除构建目录、临时截图、压缩包和无关换行变化。记录测试机器和未实测的目标设备。
+在「建筑工具 → 剖面」核对 UV2、遮蔽、天空漫反射与室内光。光照图的透明通道编码了每个面的第二路灯，上传时必须禁用预乘。旧工具 `tools/bake-light.py` 仅适用于早期的板件三通道数据，无法生成 v30 的家具展开坐标与顶点传输。

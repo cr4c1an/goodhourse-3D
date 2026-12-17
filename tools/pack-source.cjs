@@ -2,12 +2,13 @@
 const { execFileSync } = require('node:child_process');
 const { statSync } = require('node:fs');
 const { ROOT } = require('./project');
-const output = 'house-source-v29.2.1.zip';
+const output = 'house-source-v30.zip';
 execFileSync('git', [
   'archive', '--format=zip', '--prefix=goodhourse-3D/', '-o', output, 'HEAD', '--',
   'index.html', 'export.html', '启动本地预览.bat', 'package.json', 'package-lock.json', 'tsconfig.json',
   '.gitignore', 'README.md', 'CONTRIBUTING.md', 'src', 'models', 'assets/people', 'assets/samples',
-  'tools/*.js', 'tools/*.cjs', 'tools/*.mjs', 'tools/bake-light.py', 'tools/zip-dist.py',
-  'renders/*/*.jpg', 'docs/v29-验收.md', 'docs/web/v29-*.jpg', 'docs/reports/v29-*.json'
+  'tools/*.js', 'tools/*.cjs', 'tools/*.mjs', 'tools/bake.cpp', 'tools/encode-light.py', 'tools/bake-light.py', 'tools/zip-dist.py',
+  'renders/*/*.jpg', 'docs/v29-验收.md', 'docs/web/v29-*.jpg', 'docs/reports/v29-*.json',
+  'docs/v30-验收.md', 'docs/web/v30-*.jpg', 'docs/reports/v30-*.json'
 ], { cwd: ROOT, stdio: 'inherit' });
 console.log(output, (statSync(output).size / 1048576).toFixed(2), 'MiB');
