@@ -48,7 +48,12 @@ module.exports = async function testControls(page, capture = async () => {}) {
     const { themes, sim, ui } = HV;
     ui.setTheme('comfort');
     themes.toggle('flow');
-    if (!HV.app.airflow.root.visible || !sim.state.devices.winOpen) throw Error('开窗与气流未联动');
+    const flow = HV.app.airflow.root;
+    if (!flow.visible || !sim.state.devices.winOpen) throw Error('开窗与气流未联动');
+    const [lines,particles] = flow.children.map(o => o.geometry);
+    sim.dispatch({type:'device',patch:{opening:.55}});
+    if (lines !== flow.children[0].geometry || particles !== flow.children[1].geometry) throw Error('开度变化重建了通风路径');
+    if (!lines.attributes.position.count || !particles.attributes.position.count) throw Error('通风线或粒子缺失');
     const prev = JSON.stringify(sim.snapshot());
     ui.setTheme('smart');
     if (prev !== JSON.stringify(sim.snapshot())) throw Error('切换主题改写设备历史');

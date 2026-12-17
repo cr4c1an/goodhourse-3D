@@ -36,6 +36,7 @@ export function daylight(geometry: T.BufferGeometry) {
     }
     grid = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
       new T.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: .78, toneMapped: false }), samples.length);
+    grid.setColorAt(0,new T.Color());
     grid.visible = false;
     grid.frustumCulled = false;
     grid.name = 'SunExposure';
@@ -124,30 +125,18 @@ export function daylight(geometry: T.BufferGeometry) {
       curves(shade, room);
     }
   }
-  // 导览前两段的空闲帧内分批准备三季曲线。直接点播时仍可同步计算未命中的样本。
-  let requested = false;
+  // 显卡链接材质时，CPU 可先准备一层三季曲线与第一个图表。
+  // 此时面板仍隐藏，首次打开后按实际宽度排版。
   function prepare() {
-    if (requested || !window.requestIdleCallback) return;
-    requested = true;
-    let i = 0;
-    const seasons: Season[] = ['winter', 'equinox', 'summer'];
-    function batch(deadline: IdleDeadline) {
-      if (!bvh) init();
-      const end = Math.min(i + (deadline.didTimeout ? 1 : 2), 192);
-      while (i < end && (deadline.didTimeout || deadline.timeRemaining() > 2)) {
-        exposed(5.25 + (i % 32) * .5, seasons[Math.floor(i / 32) % 3], i >= 96);
-        i++;
-      }
-      if (i < 192) requestIdleCallback(batch, { timeout: 150 });
-    }
-    requestIdleCallback(batch, { timeout: 150 });
+    const host = document.getElementById('sunChart');
+    chart = echarts.init(host, null, {width:300,height:128});
+    new ResizeObserver(([e]) => {
+      if (shown && e.contentRect.width && chart.getWidth() !== host.clientWidth) chart.resize();
+    }).observe(host);
+    curves(false,'');
+    chartKey = [floor,false,''].join('/');
   }
   function show(level: number, hours: boolean) {
-    if (!bvh) init();
-    if (!chart) {
-      chart = echarts.init(document.getElementById('sunChart'));
-      new ResizeObserver(() => chart.resize()).observe(document.getElementById('sunChart'));
-    }
     if (level !== floor || !shown) {
       const select = document.getElementById('sampleRoom') as HTMLSelectElement;
       select.replaceChildren(new Option('整层', ''));
@@ -157,9 +146,10 @@ export function daylight(geometry: T.BufferGeometry) {
     cumulative = hours;
     grid.visible = shown = true;
     last = '';
-    chart.resize();
+    chart.resize({width:'auto',height:'auto'});
     update();
   }
-  function hide() { if (grid) grid.visible = shown = false; }
+  function hide() { grid.visible = shown = false; }
+  init();
   return { show, hide, update, prepare, get visible() { return shown; }, exposed, daily, mean };
 }

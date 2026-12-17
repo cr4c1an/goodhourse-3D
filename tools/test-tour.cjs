@@ -60,6 +60,8 @@ module.exports = async function testTour(page) {
     guide.pause();
     guide.frame();
     check(HV.app.camera.position.y > 10 && !HV.layers.f2 && field('period').value === 'now', '首帧采光机位或时间范围');
+    const chart = field('sunChart');
+    check(chart.querySelector('canvas').clientWidth === chart.clientWidth && chart.clientWidth > 0, '采光曲线未按面板尺寸排版');
     guide.exit();
     check(field('sunFloor').value === '2' && field('period').value === 'day', '未还原手动采光条件');
     guide.load('fire');

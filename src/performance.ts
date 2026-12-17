@@ -243,16 +243,27 @@
     }
   }
 
-  function prepare(scene, camera, roots) {
-    // r147 的 compile 遍历所有后代，仅传入需要预热的子树，并沿用主场景的灯光配置。
-    const subset = new T.Scene();
-    subset.fog = scene.fog;
-    subset.environment = scene.environment;
-    scene.traverseVisible(o => { if (o.isLight) subset.children.push(o); });
-    subset.children.push(...roots);
+  async function prepare(scene, camera) {
+    // 编译真实场景，使首张深度图就使用完整的光源布局。compile 会遍历隐藏的
+    // 室内陈设和演示设备，相同材质与网格类型仍然共用一个程序。
+    depthTarget(HV.app.sun.shadow);
+    const gl = renderer.getContext(), ext = gl.getExtension('KHR_parallel_shader_compile');
+    const pending = renderer.debug.pendingPrograms = [];
     if (post) renderer.setRenderTarget(post.target);
-    renderer.compile(subset, camera);
+    renderer.compile(scene, camera);
     if (post) renderer.setRenderTarget(null);
+    renderer.debug.pendingPrograms = null;
+    const count = pending.length, bar = document.getElementById('loadBar');
+    while (pending.length) {
+      for (let i=pending.length-1; i>=0; i--) {
+        const { program,check } = pending[i];
+        if (ext && !gl.getProgramParameter(program,ext.COMPLETION_STATUS_KHR)) continue;
+        check();
+        pending.splice(i,1);
+      }
+      bar.style.width = 90 - Math.round(40*pending.length/count) + '%';
+      if (pending.length) await new Promise(requestAnimationFrame);
+    }
   }
 
   function render(scene, camera) {

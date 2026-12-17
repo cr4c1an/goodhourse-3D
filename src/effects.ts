@@ -337,21 +337,26 @@
     const root = new T.Group();
     scene.add(root);
     root.visible = false;
-    let curves = [], points = null, geo = null, data = [];
+    // 网格和材质常驻，随其他演示对象一同预编译。各支路合成一次线段绘制。
+    const lines = new T.LineSegments(new T.BufferGeometry(),
+      new T.LineBasicMaterial({ color: 0x63d6f7, transparent: true, opacity: .12, depthWrite: false }));
+    const points = new T.Points(new T.BufferGeometry(), pointsMat(TEX_SOFT, true));
+    points.frustumCulled = false;
+    root.add(lines, points);
     const COUNT = 46;
-    let activeRoutes, strength = 1;
+    let curves = [], data = [], activeRoutes = [], strength = 1;
 
     function build(list) {
-      clear(root);
       curves = list.map(function (c) {
         return new T.CatmullRomCurve3(c.map(function (p) { return new T.Vector3(p[0], p[1], p[2]); }));
       });
-      // 路径虚线（低透明度）
-      curves.forEach(function (c) {
-        const g = new T.BufferGeometry().setFromPoints(c.getPoints(60));
-        const l = new T.Line(g, new T.LineBasicMaterial({ color: 0x63d6f7, transparent: true, opacity: 0.12, depthWrite: false }));
-        root.add(l);
-      });
+      const segments = [];
+      for (const curve of curves) {
+        const path = curve.getPoints(60);
+        for (let j = 1; j < path.length; j++) segments.push(path[j-1], path[j]);
+      }
+      lines.geometry.dispose();
+      lines.geometry = new T.BufferGeometry().setFromPoints(segments);
 
       const n = COUNT * curves.length;
       const pos = new Float32Array(n * 3);
@@ -366,14 +371,12 @@
         al[i] = 0.8;
         col[i * 3] = 0.55; col[i * 3 + 1] = 0.9; col[i * 3 + 2] = 1.0;
       }
-      geo = new T.BufferGeometry();
+      points.geometry.dispose();
+      const geo = points.geometry = new T.BufferGeometry();
       geo.setAttribute('position', new T.BufferAttribute(pos, 3));
       geo.setAttribute('aColor', new T.BufferAttribute(col, 3));
       geo.setAttribute('aSize', new T.BufferAttribute(sz, 1));
       geo.setAttribute('aAlpha', new T.BufferAttribute(al, 1));
-      points = new T.Points(geo, pointsMat(TEX_SOFT, true));
-      points.frustumCulled = false;
-      root.add(points);
     }
 
     const v = new T.Vector3();
@@ -381,14 +384,15 @@
       root: root,
       set: function (list, opening = 1) {
         if (!list) { root.visible = false; return; }
-        if (activeRoutes !== list) build(list);
+        if (activeRoutes.length !== list.length || list.some((route,i) => route !== activeRoutes[i])) build(list);
         activeRoutes = list;
         strength = opening;
         root.visible = true;
       },
       hide: function () { root.visible = false; },
       update: function (dt) {
-        if (!root.visible || !geo) return;
+        if (!root.visible) return;
+        const geo = points.geometry;
         const p = geo.attributes.position.array;
         for (let i = 0; i < data.length; i++) {
           const d = data[i];

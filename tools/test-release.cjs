@@ -17,6 +17,7 @@ async function verify() {
     await page.goto(pathToFileURL(entry).href + '?quality=high');
     await page.evaluate(() => HV.ready);
     await page.waitForSelector('#loading', { state: 'hidden' });
+    console.log('冷启动至加载层关闭', await page.evaluate(() => Math.round(performance.now())), 'ms');
     const state = () => page.evaluate(() => [HV.sim.snapshot(), HV.spatial.snapshot(), HV.layers, HV.themes.active]);
     const before = await state();
     await shot('offline');

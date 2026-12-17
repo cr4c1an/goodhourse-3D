@@ -7,6 +7,7 @@ module.exports = function lighting() {
     throw Error('太阳阴影深度与当前缓存不匹配');
   }
   if (HV.lighting.bound!==Object.keys(HVLightmap.uv).length) throw Error('静态面绑定不完整');
+  const warm = renderer.info.programs.length;
   let glass = 0;
   scene.traverseVisible(o => {
     if (!o.isMesh) return;
@@ -50,5 +51,7 @@ module.exports = function lighting() {
   if (water[1]<65 || water[1]-water[0]<12) throw Error('水面视线或透光异常 '+water);
   const texture = renderer.properties.get(HV.site.getObjectByName('POOL_water').material).uniforms.hvAtlas.value;
   if (texture.image.width!==1536 || texture.image.height!==2304) throw Error('反射探针图集缺失');
+  const added = renderer.info.programs.slice(warm).filter(p => /^Mesh(Standard|Physical|Lambert)Material$/.test(p.name));
+  if (added.length) throw Error('首次进入客厅或查看池水编译了额外表面材质');
   return {dark,lit,water,glass};
 };

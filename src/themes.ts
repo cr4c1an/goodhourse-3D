@@ -1074,6 +1074,8 @@ import { rainTank } from './underground';
     SAFE.elder = makeExtraPerson({ avatar: 'elder', h: 1.6, shirt: 0x8c7f6e, pants: 0x4a4e57, hair: 0xd9d9d9, female: true });
     buildBlinds();
     buildGreen();
+    app.flows.set(G.flows,G);
+    app.flows.hide();
     sim.subscribe(syncSimulation);
 
     // 布防标记：每樘门窗一个红色呼吸点

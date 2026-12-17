@@ -180,7 +180,6 @@ export function tour() {
     current = next;
     presentation(true);
     if (id === 'daylight') { floor.value = '1'; period.value = 'now'; }
-    if (continuous) inspector.sun.prepare();
     all = continuous;
     step = time = 0;
     paused = manual = false;
