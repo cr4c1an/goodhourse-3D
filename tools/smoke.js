@@ -107,7 +107,7 @@ async function run() {
         if (!o.layers.test(camera.layers)) return;
         if (o.isPointLight) count++;
         if (o.isMesh && o.material.lightMap) {
-          if (!o.geometry.attributes.uv2 || !o.geometry.attributes.roomLamp) throw Error('合批丢失光照坐标');
+          if (['uv2','roomLamp','sunTransfer'].some(k => o.geometry.attributes[k]?.count !== o.geometry.attributes.position.count)) throw Error('合批丢失光照坐标');
           lit++;
         }
       });
@@ -270,6 +270,13 @@ async function run() {
     await require('./test-controls.cjs')(page);
     await require('./test-tour.cjs')(page);
     assert.deepEqual(errs, []);
+    await page.setViewportSize({width:768,height:432});
+    await page.goto(local+'?quality=ultra&adaptive=0');
+    await page.evaluate(() => HV.ready);
+    const light = await page.evaluate(require('./test-lighting.cjs'));
+    assert.deepEqual(errs, []);
+    console.log('通过 · 极致档反射、透射绘制、阴影深度与单灯开关像素对照', light);
+    await page.setViewportSize({width:1280,height:800});
     const first = await checkLayout(page);
     const second = await checkLayout(page);
     assert.deepEqual(errs, []);
