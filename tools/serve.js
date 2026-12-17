@@ -66,9 +66,9 @@ function serve({ root = ROOT, port = 0, watch = false } = {}) {
 
 if (require.main === module) {
   require('./bundle').watch().then(() => serve({ port: Number(process.env.PORT || 8080), watch: true })).then(({ url }) => {
-    console.log('本地预览', url + '?quality=preview', '· 保存自动刷新 · Ctrl+C 停止');
+    console.log('本地预览', url, '· 保存自动刷新 · Ctrl+C 停止');
     if (process.argv.includes('--open')) {
-      require('child_process').spawn('cmd.exe', ['/c', 'start', '', url + '?quality=preview'], { windowsHide: true });
+      require('child_process').spawn('cmd.exe', ['/c', 'start', '', url], { windowsHide: true });
     }
   });
 }
