@@ -4,6 +4,7 @@ interface Window {
   HVExport: any;
   THREE: any;
   HVLightmap: any;
+  HVReflections: string;
   HV_META: any;
   HV_GLB_B64: string;
   HVSiteData: string;

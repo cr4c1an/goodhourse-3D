@@ -57,17 +57,26 @@ const meta = JSON.parse(fs.readFileSync(path.join(ROOT, files.meta), 'utf8'));
 const baked = JSON.parse(fs.readFileSync(path.join(ROOT, 'models/lightmap.js'), 'utf8').split(' = ')[1].trim().slice(0, -1));
 assert.equal(baked.bytes, fs.statSync(path.join(ROOT, files.house)).size);
 assert.deepEqual(baked.lamps, meta.lamps.map(l => l.room));
-const positions = new Map(house.nodes.filter(n => n.mesh !== undefined).map(n =>
-  [n.name, house.accessors[house.meshes[n.mesh].primitives[0].attributes.POSITION].count]));
-for (const [name, data] of Object.entries(baked.uv)) {
+assert.equal(baked.shell.length, 472);
+assert.ok(baked.shell.every(name => baked.uv[name]));
+assert.ok(baked.grid.every(name => baked.shell.includes(name)));
+for (const data of Object.values(baked.uv)) {
   const buffer = Buffer.from(data, 'base64');
-  assert.equal(buffer.length, 6 * (name.startsWith('V28_') ? 24 : positions.get(name)), 'UV2 不匹配 ' + name);
-  for (let i = 4; i < buffer.length; i += 6) assert.ok(buffer.readUInt16LE(i) < meta.lamps.length);
+  assert.equal(buffer.length % 10, 0);
+  for (let i = 4; i < buffer.length; i += 10) {
+    assert.ok((buffer[i]&15) <= meta.lamps.length && (buffer[i]>>4) <= meta.lamps.length);
+  }
 }
 const png = Buffer.from(baked.image.split(',')[1], 'base64');
 assert.equal(png.readUInt32BE(16), baked.size);
 assert.equal(png.readUInt32BE(20), baked.size);
-console.log('通过 ·', Object.keys(baked.uv).length, '个光照图节点，尺寸', baked.size);
+assert.equal(png[25], 6, '光照图必须保留第二路灯光使用的透明度通道');
+const probes = require('../src/probes.json');
+assert.equal(probes.length, 12);
+for (const zone of probes) assert.ok(zone.length === 7 && zone[6] >= -1 && zone[6] < baked.lamps.length);
+const reflections = fs.readFileSync(path.join(ROOT,'models/reflections.js'),'utf8');
+assert.ok(reflections.startsWith('window.HVReflections = "data:image/jpeg;base64,/9j/'));
+console.log('通过 ·', Object.keys(baked.uv).length, '个光照图节点，尺寸', baked.size, '与', probes.length, '组昼夜反射');
 const keys = new Set(house.nodes.map(n => (n.name || '').slice(0, 6)));
 const furniture = new Set(house.nodes.map(n => n.name));
 function check(name) {

@@ -15,10 +15,12 @@ import { cameraCulling } from './visibility';
     const baked = !!parts[0].material.lightMap;
     const uv2 = baked && new T.BufferAttribute(new Float32Array(count * 2), 2);
     const rooms = baked && new T.BufferAttribute(new Float32Array(count), 1);
+    const transfer = baked && new T.BufferAttribute(new Uint8Array(count * 4), 4, true);
     const indices = [];
     let start = 0;
     for (const mesh of parts) {
       const { attributes: a, index } = mesh.geometry;
+      if (baked) transfer.array.set(a.sunTransfer.array, start*4);
       transform.multiplyMatrices(inverse, mesh.matrixWorld);
       normal.getNormalMatrix(transform);
       for (let i = 0; i < a.position.count; i++) {
@@ -47,6 +49,7 @@ import { cameraCulling } from './visibility';
     if (baked) {
       geo.setAttribute('uv2', uv2);
       geo.setAttribute('roomLamp', rooms);
+      geo.setAttribute('sunTransfer', transfer);
     }
     geo.setIndex(indices);
     const batch = new T.Mesh(geo, parts[0].material);

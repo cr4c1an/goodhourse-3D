@@ -54,6 +54,27 @@ const { buildSync, transformSync } = require('esbuild');
   mod.exports.fitFixtures(HV.house, site);
   const s = HV.spatial, p = s.points;
   s.init(HV.house);
+  // 光照映射基于修正后的网格。弯管、楼梯等构件的顶点数会与原始 GLB 不同。
+  require('../models/lightmap.js');
+  const lighting = buildSync({
+    entryPoints:['src/lighting.ts'], bundle:true, external:['three'],
+    format:'cjs', platform:'node', write:false
+  });
+  new Function('require',lighting.outputFiles[0].text)(require);
+  const grid = new Set(HVLightmap.grid);
+  const parts = new Map();
+  root.traverse(o => { if (o.isMesh) parts.set(o.userData.name, o); });
+  for (const [name,bytes] of Object.entries(HVLightmap.uv)) {
+    const mesh = parts.get(name);
+    const source = grid.has(name) ? HV.lighting.panels(mesh) : mesh.geometry;
+    let count = source.attributes.position.count;
+    const seams = Buffer.from(HVLightmap.seams[name] || '', 'base64');
+    for (let j = 0; j < seams.length; j += (1+seams.readUInt16LE(j))*2) {
+      assert.ok(seams.readUInt16LE(j+2) < source.attributes.position.count, name);
+      count++;
+    }
+    assert.equal(Buffer.from(bytes, 'base64').length, 10*count, 'UV2 不匹配 ' + name);
+  }
   // 量真实网格与所在支撑面的间隙。只验需要接触的零件，壁挂件不可统一落地。
   const box = o => new T.Box3().setFromObject(o, true);
   function touch(a, b, label) {

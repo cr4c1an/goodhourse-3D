@@ -62,7 +62,7 @@ export function inspector(geometry: import('three').BufferGeometry) {
       <div class="lab-row"><button class="btn" id="slice1">一层剖面</button><button class="btn" id="slice2">二层剖面</button><button class="btn" id="whole">恢复整栋</button></div>
       <div class="sec-h"><h3>渲染通道</h3></div>
       <div id="channels" class="lab-row">${Object.entries({pbr:'材质',normal:'法线',wire:'线框',uv:'UV2',ao:'环境遮蔽',sky:'天空漫反射',lamp:'室内光'}).map(([k,v])=>'<button class="btn" data-view="'+k+'">'+v+'</button>').join('')}</div>
-      <p class="p-desc">UV2 与三个光照通道显示烘焙值，深灰色为未参与烘焙的物件。常规材质叠加实时太阳、动态灯和阴影。</p>
+      <p class="p-desc">UV2 显示光照图坐标。环境遮蔽、天空漫反射与室内光显示烘焙值，室内光合并了每个面的两路主要灯光。深灰色物件未参与烘焙。</p>
     </section>
     <section data-page="access" hidden>
       <div class="lab-row"><button id="fromCourt" class="btn">前庭 → 卧室</button><button id="fromBed" class="btn">卧室 → 卫生间</button></div>

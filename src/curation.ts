@@ -2,7 +2,7 @@
    curation.js — 家具摆位修正 + 接触阴影（纯 three.js）
    ------------------------------------------------------------
    1) 旋转/微调 GLB 中朝向或间距不合理的家具（不改模型、不改尺寸）
-   2) 给落地家具生成柔和接触阴影，补足“落地感”
+   2) 为未烘焙的消防设备和人物生成接触阴影
    ============================================================ */
 (function () {
   'use strict';
@@ -133,30 +133,9 @@
     }
   }
 
-  function isWallMounted(n) {
-    return /MIRROR|RAIL|BSPLASH|HOOD|MON|ART|CURTAIN|PENDANT|LANTERN|HOOKS|WALL/i.test(n);
-  }
-
+  // 家具已包含在光照图中。消防设备保留一批贴地的软阴影。
   function buildContactShadows() {
-    const levels = [[], []];
-    HV.house.root.traverse(o => {
-      if (!/^(FUR|DEC)_/.test(o.name) || isWallMounted(o.name) || !(o.type === 'Object3D' || o.isGroup)) return;
-      const bb = new T.Box3().setFromObject(o);
-      if (bb.isEmpty()) return;
-      const level = Number(bb.min.y > 3);
-      const base = level * HV.house.size.F2;
-      const size = bb.getSize(new T.Vector3());
-      // 坐标用世界高度，台面小物件和墙面挂件不应在地面投下一块漂浮黑斑。
-      if (Math.abs(bb.min.y - base) > .1 || Math.min(size.x,size.z) < .12) return;
-      const d = new T.Object3D();
-      bb.getCenter(d.position);
-      d.position.y = base + .016;
-      d.rotation.x = -Math.PI / 2;
-      d.scale.set(size.x * 1.4 + .15, size.z * 1.4 + .15, 1);
-      d.updateMatrix();
-      levels[level].push(d.matrix);
-    });
-    // 设备直接用所在支撑面，复用一层的接触阴影批次。
+    const parts = [];
     for (const { obj, data } of HV.house.comps) {
       if (data.type !== 'hydrant' && data.type !== 'extinguisher') continue;
       const d = new T.Object3D();
@@ -165,22 +144,19 @@
       d.rotation.x = -Math.PI / 2;
       d.scale.setScalar(data.type === 'hydrant' ? .68 : .44);
       d.updateMatrix();
-      levels[0].push(d.matrix);
+      parts.push(d.matrix);
     }
     const mat = new T.MeshBasicMaterial({
       map: shadowTexture(), color: 0x100b08, transparent: true, opacity: .52,
       depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2
     });
     const geometry = new T.PlaneGeometry(1, 1);
-    HV.contactShadows = levels.map((parts, level) => {
-      const inst = new T.InstancedMesh(geometry, mat, parts.length);
-      parts.forEach((matrix,i) => inst.setMatrixAt(i,matrix));
-      inst.renderOrder = 1;
-      inst.frustumCulled = false;
-      inst.name = 'CONTACT_SHADOWS_F' + (level+1);
-      HV.app.scene.add(inst);
-      return inst;
-    });
+    const inst = new T.InstancedMesh(geometry, mat, parts.length);
+    parts.forEach((matrix,i) => inst.setMatrixAt(i,matrix));
+    inst.renderOrder = 1;
+    inst.name = 'FireEquipmentContact';
+    HV.contactShadows = [inst];
+    HV.app.scene.add(inst);
   }
 
   // 普通画质下用单层反光玻璃，省去物理透射所需的一次全场景绘制。

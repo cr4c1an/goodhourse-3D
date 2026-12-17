@@ -5,10 +5,11 @@ export type Surface = 'pbr' | 'normal' | 'wire' | 'uv' | 'ao' | 'sky' | 'lamp';
 
 // 每个板件只存一次世界坐标。切面封口与日照查询共享同一套三角形。
 export function shell() {
+  const walls = new Set(window.HVLightmap.shell);
   const points: number[] = [], p = new T.Vector3();
   HV.house.root.updateMatrixWorld(true);
   HV.house.root.traverse((mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>) => {
-    if (!mesh.isMesh || !mesh.material.lightMap || mesh.userData.staticBatch) return;
+    if (!mesh.isMesh || !walls.has(mesh.userData.name) || mesh.userData.staticBatch) return;
     const { attributes: { position }, index } = mesh.geometry;
     for (let i = 0; i < (index || position).count; i++) {
       p.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(mesh.matrixWorld);
@@ -66,7 +67,8 @@ export function sectionGeometry(geometry: T.BufferGeometry) {
   for (const { g } of HV.themes.comfort.blinds) collect(g, false);
 
   function surface(mode: Surface) {
-    const channel = { ao: 'r', sky: 'g', lamp: 'b' }[mode];
+    const view = { uv:'vec3(coord,.4)', ao:'vec3(ls.r)', sky:'vec3(ls.g)',
+      lamp:'vec3(length(vec2(ls.b,(1.-ls.a)/.64)))' }[mode];
     for (const [mesh, original] of meshes) {
       if (mode === 'pbr') { mesh.material = original; continue; }
       const light = (original as T.MeshStandardMaterial).lightMap;
@@ -95,7 +97,8 @@ export function sectionGeometry(geometry: T.BufferGeometry) {
             uniform sampler2D atlas;
             void main(){
               #include <clipping_planes_fragment>
-              gl_FragColor = vec4(${mode === 'uv' ? 'vec3(coord, .4)' : 'vec3(texture2D(atlas,coord).' + channel + ')'},1.);
+              vec4 ls = texture2D(atlas,coord);
+              gl_FragColor = vec4(${view},1.);
               #include <encodings_fragment>
             }`,
           clipping: true

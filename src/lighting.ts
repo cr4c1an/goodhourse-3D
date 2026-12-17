@@ -1,4 +1,8 @@
-/* 静态建筑采样 Cycles 光照，室内动态灯和演练灯共用固定的实时灯池。 */
+import { loadProbes, polish, setProbes } from './reflections';
+import { filterSun } from './sun-shadow';
+import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './finishes';
+
+/* 建筑和陈设共享静态漫反射传输图，室内动态灯和演练灯共用固定的实时灯池。 */
 (function () {
   const T = THREE, HV = window.HV;
   const data = window.HVLightmap;
@@ -8,60 +12,209 @@
   const levels = { value: new Float32Array(data.lamps.length) };
   const pool = [], candidates = [], reflections = [];
   const warm = new T.Color(0xffe8c8);
-  const state = { sky, levels, lampColor, pool, bound: 0, active: 0, bind, init, update, frame };
+  const state = { sky, levels, lampColor, pool, bound: 0, active: 0, bind, init, update, frame, panels };
   HV.lighting = state;
 
-  // RGB 分别存平方根编码的 AO、天空漫反射和室内灯光。保留实时太阳与高光。
+  const solar = { value: new T.Vector4() };
+  const sunTint = { value: new T.Color() };
+  const porch = { value: 0 };
+  const live = { value: 0 };
+  const shades = { value: 0 };
+
+  // 顶点解码回路编号、间接光色偏和四个太阳方向的传输量。
+  // 片元仍只查一次光照图，半影不受镜头距离、灯池名额或阴影缓存影响。
   function shade(shader) {
-    shader.uniforms.daylight = sky;
-    shader.uniforms.diffuseTint = diffuseTint;
-    shader.uniforms.lampLevels = levels;
-    shader.uniforms.lampColor = lampColor;
-    shader.vertexShader = 'attribute float roomLamp; uniform float lampLevels[' + data.lamps.length + ']; varying float powerK;\n' +
-      shader.vertexShader.replace('#include <uv2_vertex>',
-        '#include <uv2_vertex>\n powerK = lampLevels[int(roomLamp + 0.5)];');
-    const maps = T.ShaderChunk.lights_fragment_maps.replace(
-      'irradiance += lightMapIrradiance;',
-      `vec3 baked = lightMapIrradiance * lightMapIrradiance;
-       irradiance += diffuseTint * (daylight * (.17 + 1.57 * baked.g));
-       irradiance += lampColor * (powerK * 12. * baked.b);`);
-    shader.fragmentShader = 'uniform float daylight; uniform vec3 diffuseTint; uniform vec3 lampColor; varying float powerK;\n' +
-      shader.fragmentShader.replace('#include <lights_fragment_maps>', maps)
-        .replace('#include <aomap_fragment>',
-          '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= .58 + .42 * baked.r;');
+    Object.assign(shader.uniforms, {
+      daylight:sky, diffuseTint, lampLevels:levels, lampColor,
+      hvPorch:porch, hvSun:solar, hvSunTint:sunTint, hvLive:live, hvShade:shades
+    });
+    shader.vertexShader = `
+      attribute float roomLamp;
+      attribute vec4 sunTransfer;
+      uniform float lampLevels[` + data.lamps.length + `];
+      uniform vec4 hvSun;
+      uniform float hvPorch;
+      float level(int i) {
+        if (i == 12) return hvPorch;
+        return lampLevels[i];
+      }
+      varying vec2 hvLevel;
+      varying vec3 hvBounce;
+    ` + shader.vertexShader.replace('#include <uv2_vertex>', `
+      #include <uv2_vertex>
+      float id = roomLamp + .5;
+      hvLevel = vec2(level(int(mod(id,16.))),level(int(mod(id/16.,16.))));
+      vec2 tint = vec2(floor(mod(id/256.,16.)),floor(id/4096.));
+      // 被遮住的顶点没有可用的天空色，低能量归一化会把它错误编码为纯绿色。
+      if (tint.x+tint.y<12.) tint = vec2(8.);
+      hvBounce = vec3(clamp(tint,5.,11.),2.*dot(sunTransfer*sunTransfer,hvSun));
+    `);
+    const chunks = T.ShaderChunk;
+    // 静态表面的室内灯已经包含可见性，保留火焰与应急灯的实时直射。
+    const begin = chunks.lights_fragment_begin.replace('if (any(notEqual(pointLight.color',
+      'if (UNROLLED_LOOP_INDEX < hvLive && any(notEqual(pointLight.color');
+    const maps = chunks.lights_fragment_maps
+      .replace('iblIrradiance += getIBLIrradiance( geometry.normal );','')
+      .replace('irradiance += lightMapIrradiance;', `
+        vec4 ls = vec4(lightMapTexel.rgb, (1.-lightMapTexel.a)/.64);
+        float ao = ls.r;
+        vec3 energy = ls.gba*ls.gba;
+        float lightPower = 4.*dot(energy.yz,hvLevel);
+        float skyLight = energy.x;
+        float outdoor = smoothstep(.19,.54,skyLight);
+        float shadeGain = 1.-hvShade*(1.-outdoor);
+        vec3 tint = vec3(.2+.1*hvBounce.x,1.,.2+.1*hvBounce.y);
+        vec3 soft = diffuseTint * daylight * (.14*ao + skyLight*7./(1.+8.6*skyLight));
+        soft += hvSunTint * (skyLight * min(hvBounce.z,1.3));
+        soft *= mix(vec3(1.),tint,.56) * shadeGain;
+        vec3 lamps = lampColor * (lightPower * 1.88 + .26*sqrt(lightPower));
+        irradiance = PI * (soft + lamps) * (.36+.64*sqrt(ao));
+      `);
+    shader.fragmentShader = `
+      uniform float daylight;
+      uniform float hvShade;
+      uniform int hvLive;
+      uniform vec3 diffuseTint, lampColor, hvSunTint;
+      varying vec2 hvLevel;
+      varying vec3 hvBounce;
+    ` + shader.fragmentShader
+      .replace('#include <lights_fragment_begin>',begin)
+      .replace('#include <lights_fragment_maps>',maps)
+      .replace('#include <aomap_fragment>',`
+        #include <aomap_fragment>
+        reflectedLight.indirectSpecular *= ao * (.3+.7*smoothstep(.0,.4,skyLight+lightPower));
+      `);
+    filterSun(shader);
+  }
+
+  // 一块楼板可能跨多个房间。按水平跨度分回路，块内再布置间接光采样点。
+  // 烘焙器与浏览器共用同一划分，实际剖切和日照查询仍使用原板件。
+  function panels(o) {
+    const source = o.geometry, p = source.attributes.position;
+    if (p.count !== 24) return source;
+    const point = i => new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);
+    const faces = [];
+    for (let k = 0; k < 24; k += 4) {
+      const pt = point(k);
+      const count = j => {
+        const d = point(j).sub(pt);
+        const horizontal = Math.hypot(d.x,d.z);
+        const zones = horizontal > 3.8 ? Math.ceil(horizontal / 2.35) : 1;
+        const step = d.length()/zones;
+        const samples = step > 1.35 ? Math.ceil(step / .85) : 1;
+        return [zones,samples];
+      };
+      faces.push([...count(k+1),...count(k+2)]);
+    }
+    if (faces.every(([u,s,v,t]) => u*v*s*t === 1)) return source;
+    const g = new T.BufferGeometry(), indices = [], out = { position:[], normal:[], uv:[] };
+    function corner(i,u,v) {
+      for (const key in out) {
+        const {array,itemSize} = source.attributes[key];
+        for (let j = 0; j < itemSize; j++) {
+          const a = i*itemSize+j;
+          const start = array[a]*(1-u) + array[a+itemSize]*u;
+          const end = array[a+2*itemSize]*(1-u) + array[a+3*itemSize]*u;
+          out[key].push(start*(1-v)+end*v);
+        }
+      }
+    }
+    faces.forEach(([nx,s,ny,t],i) => {
+      for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+        const j = out.position.length / 3;
+        for (let v = 0; v <= t; v++) for (let u = 0; u <= s; u++) {
+          corner(i*4,(x+u/s)/nx,(y+v/t)/ny);
+          if (u===s || v===t) continue;
+          const a = j+v*(s+1)+u, b = a+s+1;
+          indices.push(a,b,a+1,b,b+1,a+1);
+        }
+      }
+    });
+    for (const key in out) g.setAttribute(key,new T.Float32BufferAttribute(out[key],source.attributes[key].itemSize));
+    g.setIndex(indices);
+    return g;
+  }
+
+  function decode(bytes) {
+    return new Uint16Array(Uint8Array.from(atob(bytes), c => c.charCodeAt(0)).buffer);
+  }
+
+  // UV 岛的接缝需要共享位置、不同光照坐标。保留索引供静态合批和拾取使用。
+  function unwrap(geometry, seams, n) {
+    const g = geometry.clone();
+    if (!seams) return g;
+    const copies = [], words = decode(seams);
+    const base = g.attributes.position.count;
+    for (let i = 0; i < words.length;) {
+      const stop = i + words[i++] + 1;
+      const id = base + copies.length;
+      copies.push(words[i++]);
+      while (i < stop) g.index.setX(words[i++], id);
+    }
+    for (const key in g.attributes) {
+      const a = g.attributes[key];
+      const dest = new T.BufferAttribute(new a.array.constructor(n * a.itemSize), a.itemSize, a.normalized);
+      dest.array.set(a.array);
+      copies.forEach((id, j) => dest.copyAt(base+j, a, id));
+      g.setAttribute(key,dest);
+    }
+    return g;
   }
 
   async function bind(house) {
-    const atlas = await new T.TextureLoader().loadAsync(data.image);
-    atlas.name = 'Cycles · AO / Sky / Lamps';
+    // Alpha 也是光照数据，不能让浏览器先用它乘 RGB。
+    const blob = await (await fetch(data.image)).blob();
+    const image = await createImageBitmap(blob, { imageOrientation:'flipY', premultiplyAlpha:'none', colorSpaceConversion:'none' });
+    indoorLeaves(house.root);
+    await loadProbes(house);
+    const atlas = new T.Texture(image);
+    atlas.name = '住宅 · 遮挡 / 天光 / 双路室内灯';
     atlas.minFilter = T.LinearFilter;
     atlas.generateMipmaps = false;
-    const materials = new Map();
+    atlas.needsUpdate = true;
+    const materials = new Map(), grid = new Set(data.grid);
     house.root.traverse(o => {
       if (!o.isMesh) return;
-      const bytes = data.uv[o.userData.name];
+      const name = o.userData.name;
+      const bytes = data.uv[name];
       if (!bytes) return;
-      const packed = new Uint16Array(Uint8Array.from(atob(bytes), c => c.charCodeAt(0)).buffer);
-      const n = o.geometry.attributes.position.count;
-      if (n * 3 !== packed.length) throw Error('光照图与模型不匹配 ' + o.name);
+      const packed = decode(bytes), n = packed.length / 5;
       const uv = new T.BufferAttribute(new Float32Array(n * 2), 2);
       const rooms = new T.BufferAttribute(new Float32Array(n), 1);
+      const transfer = new T.BufferAttribute(new Uint8Array(n * 4), 4, true);
+      const raw = new Uint8Array(packed.buffer);
       for (let i = 0; i < n; i++) {
-        uv.setXY(i, packed[i * 3] / 65535, packed[i * 3 + 1] / 65535);
-        rooms.setX(i, packed[i * 3 + 2]);
+        uv.setXY(i, packed[i*5]/65535, packed[i*5+1]/65535);
+        rooms.setX(i, packed[i*5+2]);
+        transfer.array.set(raw.subarray(i*10+6,i*10+10), i*4);
       }
-      // 相同几何的不同实例有独立图集坐标，不能改写共享缓冲。
-      o.geometry = o.geometry.clone();
+      const source = grid.has(name) ? panels(o) : o.geometry;
+      o.geometry = unwrap(source, data.seams[name], n);
       o.geometry.setAttribute('uv2', uv);
       o.geometry.setAttribute('roomLamp', rooms);
+      o.geometry.setAttribute('sunTransfer', transfer);
+      if (name === 'mesh_5570') {
+        o.material = o.material.clone();
+        o.material.userData.deck = true;
+      }
+      surfaceUV(o);
+      roundEdges(o);
       if (!materials.has(o.material)) {
         const m = o.material.clone();
-        // 外墙的浅色底图叠加天空漫反射后容易过曝，保留石材分缝与抹灰纹理。
-        if (/^stone_WEB/.test(m.name)) m.color.multiplyScalar(.58);
-        if (/^stucco/.test(m.name)) m.color.multiplyScalar(.7);
+        finish(m);
+        if (m.isMeshLambertMaterial) m.emissive.set(0);
+        const matte = m.roughness >= .6 && m.metalness < .1;
+        if (matte && m.isMeshPhysicalMaterial) m.clearcoat = m.sheen = 0;
         m.lightMap = atlas;
-        m.onBeforeCompile = shade;
-        m.customProgramCacheKey = () => 'HV_Cycles';
+        m.onBeforeCompile = shader => {
+          shade(shader);
+          shadeFinish(shader,m);
+          // 墙体、织物保留直射高光和织纹，粗糙表面无需再查室内环境镜面项。
+          if (matte) shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <lights_fragment_end>', 'RE_IndirectDiffuse( irradiance, geometry, material, reflectedLight );');
+        };
+        m.customProgramCacheKey = () => matte ? 'HV_Matte' : 'HV_Transport';
+        polish(m);
         materials.set(o.material, m);
       }
       o.material = materials.get(o.material);
@@ -87,8 +240,46 @@
     }
   }
 
+  // 可开启的门不能烘进墙面。由门扇实时位置和法线计算筒灯照度，沿用门廊回路。
+  function lightDoors() {
+    const copies = new Map();
+    for (const { hinge } of HV.house.doors) hinge.traverse(o => {
+      if (!o.isMesh || !o.material.name.startsWith('wood')) return;
+      if (!copies.has(o.material)) {
+        const m = o.material.clone();
+        finish(m);
+        m.onBeforeCompile = shader => {
+          shadeFinish(shader,m);
+          filterSun(shader);
+          shader.uniforms.hvPorch = porch;
+          shader.vertexShader = 'varying vec3 doorPoint;\n'+shader.vertexShader.replace(
+            '#include <worldpos_vertex>', '#include <worldpos_vertex>\n doorPoint=(modelMatrix*vec4(transformed,1.)).xyz;');
+          shader.fragmentShader = `
+            varying vec3 doorPoint;
+            uniform float hvPorch;
+            float downlight(vec3 source, vec3 n) {
+              vec3 d = source - doorPoint;
+              float r2 = dot(d,d);
+              return max(dot(n,d),0.)*max(d.y,0.) / ((.12+r2)*(.32+r2));
+            }
+          ` + shader.fragmentShader.replace('#include <output_fragment>',`
+            vec3 n = inverseTransformDirection(normal,viewMatrix);
+            float pool = downlight(vec3(-1.05,2.74,4.28),n) + downlight(vec3(0.,2.74,4.28),n)
+              + downlight(vec3(1.05,2.74,4.28),n) + downlight(vec3(-6.6,2.26,3.95),n);
+            outgoingLight += vec3(1.,.68,.4)*diffuseColor.rgb*hvPorch*(.09+pool*1.58);
+            #include <output_fragment>
+          `);
+        };
+        m.customProgramCacheKey = () => 'HV_Door';
+        copies.set(o.material,m);
+      }
+      o.material = copies.get(o.material);
+    });
+  }
+
   function init() {
     skipDarkLights();
+    lightDoors();
     const app = HV.app;
     for (let i = 0; i < HV.quality.lights; i++) {
       const light = new T.PointLight(0xffffff, 0);
@@ -119,26 +310,38 @@
       const m = o.material;
       if (!m || !m.isMeshStandardMaterial || seen.has(m)) return;
       seen.add(m);
-      reflections.push([m, m.envMapIntensity]);
+      reflections.push([m,m.envMapIntensity]);
     });
   }
 
   const neutral = new T.Color(0xf3f6ff);
   function update(day) {
-    const { sun, hemi, ambient, renderer } = HV.app;
-    sun.color.lerp(warm, .11);
-    hemi.intensity *= .94 - .21 * day;
-    ambient.intensity *= 1 - .48 * day;
-    renderer.toneMappingExposure = .87;
-    diffuseTint.value.copy(neutral).lerp(hemi.color, .22);
-    sky.value = .065 + .935 * day;
+    const { sun, hemi, ambient } = HV.app;
+    sun.color.lerp(warm, .105);
+    hemi.intensity *= .65;
+    ambient.intensity *= .82 - .35 * day;
+    diffuseTint.value.setHex(0x9fbde8).lerp(neutral,day).lerp(hemi.color,.16);
+    sky.value = .155 + .845 * day;
+    const dir = sun.position.clone().normalize(), basis = solar.value;
+    const high = T.MathUtils.smoothstep(dir.y,.52,.95);
+    const side = Math.max(.001,Math.abs(dir.x)+Math.max(0,dir.z));
+    basis.set(Math.max(dir.x,0),Math.max(dir.z,0),Math.max(-dir.x,0),0).multiplyScalar((1-high)/side);
+    basis.w = high;
+    sunTint.value.copy(sun.color).multiplyScalar(sun.intensity*1.1);
     for (const [m, strength] of reflections) {
-      m.envMapIntensity = strength * (.07 + .54 * day);
+      m.envMapIntensity = strength * (.035 + .29 * day);
     }
   }
 
   function frame() {
-    const { camera, fire } = HV.app;
+    const { camera, fire, renderer } = HV.app;
+    const { x,y,z } = camera.position;
+    const edge = Math.max(Math.abs(x)-6,Math.abs(z)-4.5,y-7);
+    const inside = 1 - T.MathUtils.smoothstep(edge,-.55,1.3);
+    const twilight = 1 - HV.app.skyUniforms.daylight.value;
+    renderer.toneMappingExposure = .75 + inside*.5 + twilight*.13;
+    porch.value = HV.house.porchLights.some(l => l.visible) ? Math.max(0,1 - (1-twilight)/.23) : 0;
+    shades.value = .61 * HV.themes.comfort.blinds[0].k;
     // 全屋调色开关共用一个色温，局部实时灯和烘焙层必须同色。
     lampColor.value.copy(HV.house.lamps[0].light.color);
     let used = 0;
@@ -155,6 +358,7 @@
     const emergency = HV.themes.safety.emLight;
     if (emergency && emergency.visible) assign(emergency, emergency.position, 1);
 
+    live.value = used;
     candidates.length = 0;
     const pos = camera.position;
     const nearby = Math.abs(pos.x) < 9 && Math.abs(pos.z) < 8 && pos.y < 9;
@@ -172,6 +376,7 @@
       l.chosen = false;
       candidates.push(l);
     });
+    setProbes(sky.value,inside,levels.value,shades.value);
     candidates.sort((a, b) => b.score - a.score);
     for (const l of candidates) {
       if (used === pool.length) break;

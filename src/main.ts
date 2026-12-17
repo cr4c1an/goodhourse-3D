@@ -227,7 +227,6 @@ export function start() {
     house.groups.gRoof.visible = L.roof && L.f2 && !L.cut;
     house.groups.g2.visible = L.f2;
     house.groups.gF2.visible = L.f2;
-    HV.contactShadows[1].visible = L.f2;
     house.groups.gFacade.visible = !L.cut;
     house.groups.gF1.visible = true;
     house.updateMounts(HV.inspector.clipped);
@@ -343,11 +342,12 @@ export function start() {
     HV.gradeMaterials(site);
     site.traverse(o => { o.matrixAutoUpdate = false; });
     scene.matrixAutoUpdate = false;
-    await HV.lighting.bind(house);
-    HV.lighting.init();
     const building = shell();
+    await HV.lighting.bind(house);
     HV.pv = photovoltaic(building);
     HV.themes.init();
+    HV.lighting.init();
+    HV.themes.applySun(HV.themes.comfort.hour);
     // 隔离运维设备时整组隐藏，保留每个成员自己的楼层和动作状态。
     HV.interior = new T.Group();
     scene.add(HV.interior);
