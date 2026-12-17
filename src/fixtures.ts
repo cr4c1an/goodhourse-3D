@@ -153,6 +153,149 @@ function mounts(house, component, find) {
   add(gRoof, 'TankBase', cylinder(.46, h, top + h / 2).translate(tank.position.x, 0, tank.position.z), stone);
 }
 
+// 水槽已有不锈钢槽壁、槽底和排水口。台面与柜身按槽壁内侧留孔，否则会把盆腔填平。
+function openSink(find) {
+  const wall = n => bounds(find('metal_steel_'+n)).getCenter(new T.Vector3());
+  const left = wall(3493).x, right = wall(3495).x;
+  const back = wall(3497).z, front = wall(3499).z;
+  for (const name of ['stone_quartz_3489','wood_smoked_3467']) {
+    const slab = find(name), { min,max } = bounds(slab);
+    const p = slab.getWorldPosition(new T.Vector3());
+    const strip = (x0,x1,z0,z1) => new T.BoxGeometry(x1-x0,max.y-min.y,z1-z0)
+      .translate((x0+x1)/2-p.x,0,(z0+z1)/2-p.z);
+    slab.geometry = merge([
+      strip(min.x,left,min.z,max.z),strip(right,max.x,min.z,max.z),
+      strip(left,right,min.z,back),strip(left,right,front,max.z)
+    ]);
+  }
+  find('metal_steel_3501').position.y += .009;
+  // 把罐子和盖子成对放回案板，避免台面开孔后陈设悬在水槽上。
+  find('FUR_KITCHEN_DECOR_01').position.x += .11;
+  for (let i=0; i<3; i++) {
+    for (const obj of [find('ceramic_white_'+(3583+i*4)),find('wood_oak_'+(3585+i*4))]) {
+      obj.position.x = (i-1)*.119;
+      obj.position.y += .022;
+    }
+  }
+  find('ceramic_black_3595').position.x += .34;
+}
+
+// 原模型的盘子和洗手盆只有外壳，俯视会看见台面。用闭合剖面保留现有外径和落点。
+function porcelain(find) {
+  const turn = (points: number[][]) => {
+    const g = new T.LatheGeometry(points.map(([r,y]) => new T.Vector2(r,y)),32);
+    g.normalizeNormals();
+    return g;
+  };
+  const plate = turn([[0,0],[.082,0],[.098,.001],[.128,.012],[.13,.015],[.128,.017],
+    [.121,.016],[.096,.007],[.073,.005],[0,.005]]);
+  for (let id=3293; id<=3333; id+=8) find('ceramic_white_'+id).geometry = plate;
+  const basin = turn([[0,0],[.117,0],[.16,.016],[.192,.056],[.205,.109],[.205,.116],
+    [.201,.118],[.194,.118],[.19,.113],[.178,.067],[.151,.033],[.107,.014],[.02,.009],[0,.009]]);
+  for (const id of [3611,5210]) {
+    const bowl = find('ceramic_white_'+id);
+    bowl.geometry = basin;
+    add(bowl,'BasinDrain',cylinder(.024,.003,.011),metal);
+  }
+}
+
+// 原来的餐椅靠背只有一层开口圆柱面，内侧不可见，底端与座框也没有搭接。
+function diningChairs(find) {
+  function curved(width: number,h: number,thickness: number) {
+    const g = new T.BoxGeometry(width,h,thickness,16,1,1);
+    const { position:p,normal:n } = g.attributes;
+    for (let i=0; i<p.count; i++) {
+      const a = p.getX(i)/.24, r = .24-p.getZ(i);
+      const s = Math.sin(a), c = Math.cos(a);
+      p.setXYZ(i,r*s,p.getY(i),-r*c);
+      n.setXYZ(i,n.getX(i)*c-n.getZ(i)*s,n.getY(i),n.getX(i)*s+n.getZ(i)*c);
+    }
+    return g;
+  }
+  const pad = curved(.43,.373,.032);
+  const rail = merge([curved(.458,.027,.043), ...[-1,1].map(side =>
+    new T.BoxGeometry(.025,.465,.03).translate(side*.188,-.219,-.149))]);
+  for (let n=3175; n<=3275; n+=20) {
+    const back = find('leather_cognac_'+n);
+    back.geometry = pad;
+    back.position.y = .67;
+    find('wood_oak_'+(n+2)).geometry = rail;
+  }
+}
+
+// 保留原有花盆和叶片，每枝从盆土内的一点长到对应叶柄，按枝条分配叶片高度。
+function houseplants(find) {
+  const up = new T.Vector3(0,1,0);
+  for (const room of ['LIVING','BED1','CORRIDOR','DINING','STUDY']) {
+    const plant = find('DEC_'+room+'_PLANT_01');
+    const byId = (a,b) => Number(a.name.split('_').pop())-Number(b.name.split('_').pop());
+    const stems = plant.children.filter(o => o.name.startsWith('stem_')).sort(byId);
+    const leaves = plant.children.filter(o => o.name.startsWith('leaf_')).sort(byId);
+    const ground = plant.children.find(o => o.name.startsWith('soil_')).position.y;
+    const small = leaves.length>20, tree = room==='STUDY';
+    const group = small ? 7 : 1;
+    function stem(o, root: T.Vector3, tip: T.Vector3, radius: number) {
+      const axis = tip.clone().sub(root);
+      o.geometry = new T.CylinderGeometry(.58*radius,radius,axis.length(),7);
+      o.position.lerpVectors(root,tip,.5);
+      o.rotation.set(0,0,0);
+      o.quaternion.setFromUnitVectors(up,axis.normalize());
+    }
+    if (tree) stem(stems[0],new T.Vector3(0,ground,0),new T.Vector3(0,ground+.9,0),.023);
+    for (let j=0; j<leaves.length/group; j++) {
+      const a = j*2.4;
+      const r = (small ? .14 : .215) + Math.sin(5*j)*.07;
+      const root = new T.Vector3(0,ground+(tree ? .36+j*.115 : 0),0);
+      const height = tree ? .07 : (small ? .56 : .62)+.17*Math.sin(j*3.82);
+      const tip = new T.Vector3(r*Math.cos(a),root.y+height,r*Math.sin(a));
+      stem(stems[j+Number(tree)],root,tip,small ? .0065 : .009);
+      for (let k=0; k<group; k++) {
+        const leaf = leaves[j*group+k];
+        leaf.position.lerpVectors(root,tip,small ? .45+.55*k/6 : 1);
+        leaf.rotation.set(.78+.41*Math.cos(j+2*k),a+k*2.4,.15*Math.sin(k));
+        leaf.scale.setScalar(small ? 1.42 : 1.14);
+        leaf.material.side = T.DoubleSide;
+      }
+    }
+  }
+}
+
+// 花瓶内的枝条按瓶口高度生长，每片叶的基点都留在枝条上。
+function vases(find) {
+  const up = new T.Vector3(0,1,0);
+  for (const name of ['DEC_DINING_VASE_01','DEC_MASTER_VASE_01','grp_3341','grp_2901']) {
+    const vase = find(name);
+    const stems = vase.children.filter(o => o.name.startsWith('stem_'));
+    const leaves = vase.children.filter(o => o.name.startsWith('leaf_'));
+    const bowl = vase.children.find(o => o.name.startsWith('ceramic_'));
+    bowl.geometry.computeBoundingBox();
+    const h = bowl.geometry.boundingBox.max.y;
+    const base = new T.Vector3(0,h-.018,0);
+    for (let j=0;j<stems.length;j++) {
+      const stem = stems[j], leaf = leaves[j];
+      const a = j*2.4 + h*9, radius = h*(j===0 ? .16 : .45);
+      const tip = new T.Vector3(Math.sin(a)*radius, h*(2.08-.18*(j%3)), Math.cos(a)*radius);
+      const axis = tip.clone().sub(base);
+      stem.geometry = new T.CylinderGeometry(.0019,.0036,axis.length(),6);
+      stem.position.lerpVectors(base,tip,.5);
+      stem.quaternion.setFromUnitVectors(up,axis.normalize());
+      for (let k=0;k<3;k++) {
+        const blade = k ? new T.Mesh(leaf.geometry,leaf.material) : leaf;
+        blade.position.lerpVectors(base,tip,1-.28*k);
+        blade.rotation.set(.66+.22*k,a+k*2.4,.15*Math.cos(j+k),'YXZ');
+        const scale = (h+.8)*(1.02-.12*k);
+        blade.scale.set(1.38*scale,scale,scale);
+        if (k) {
+          blade.name = leaf.name+'_'+k;
+          blade.castShadow = blade.receiveShadow = true;
+          blade.userData.comp = leaf.userData.comp;
+          vase.add(blade);
+        }
+      }
+    }
+  }
+}
+
 function plumbing(find, component) {
   // 三只水龙头共用一段半圆弯管。入口对准立柱，出口朝向水盆。
   const arch = new T.TorusGeometry(.075, .018, 8, 24, Math.PI);
@@ -188,6 +331,11 @@ export function fitFixtures(house, site: T.Group) {
   yard(find, site, lawn);
   mounts(house, component, find);
   plumbing(find, component);
+  openSink(find);
+  porcelain(find);
+  diningChairs(find);
+  houseplants(find);
+  vases(find);
   site.updateMatrixWorld(true);
   house.root.updateMatrixWorld(true);
 }

@@ -94,6 +94,15 @@ const { buildSync, transformSync } = require('esbuild');
     touch(top, box(find('metal_chrome_' + n)).max.y, '龙头弯管');
     touch(top, box(find('metal_chrome_' + (n + 4))).max.y, '龙头出水口');
   }
+  // 从龙头下方垂直向下，第一处接触应在槽底，不能被台面或柜板封死。
+  const sinkRay = new T.Raycaster(new T.Vector3(3.14,1.05,-4.1),new T.Vector3(0,-1,0));
+  const hits = sinkRay.intersectObjects(['stone_quartz_3489','wood_smoked_3467','metal_steel_3491'].map(find));
+  assert.equal(hits[0].object.name,'metal_steel_3491');
+  for (let i=0; i<3; i++) onTop(find('ceramic_white_'+(3583+4*i)),find('wood_oak_3579'));
+  for (const [top,base] of [[3609,3599],[5208,5198]]) {
+    touch(box(find('stone_marble_'+top)).min.y,box(find('wood_oak_v_'+base)).max.y,'洗手台柜体');
+  }
+  assert.ok(box(find('wood_oak_v_5200')).min.x >= box(find('wood_oak_v_5198')).max.x-.001);
   assert.equal(find('DEC_DINING_PENDANT_01').parent.name, 'FURN1');
   onTop(find('mesh_2661'), find('metal_black_matte_4134'));
   // 使用实际楼板底面，6.95 m 的水平剖面只保留二层较低处的两个吊点。
@@ -119,7 +128,14 @@ const { buildSync, transformSync } = require('esbuild');
       support = book;
     }
   }
-  console.log('通过 · 消防设备与支撑面、庭院灯、壁挂与吸顶件、龙头、吊线、家具和茶几陈设');
+  for (const id of [3293,3301,3309,3317,3325,3333,3611,5210]) {
+    const dish = find('ceramic_white_'+id);
+    const {position,normal} = dish.geometry.attributes;
+    const up = Array.from({length:position.count},(_,i) => i).some(i =>
+      Math.hypot(position.getX(i),position.getZ(i)) < .01 && position.getY(i) > .002 && normal.getY(i) > .85);
+    assert.ok(up, dish.name+' 缺少朝上的内底');
+  }
+  console.log('通过 · 消防设备与支撑面、庭院灯、壁挂与吸顶件、龙头、吊线、家具、陈设和瓷器内侧');
 
   const eye = point => new T.Vector3(...point).add(new T.Vector3(0, 1.5, 0));
   let checked = 0;

@@ -57,6 +57,22 @@
     moveWorld('FUR_LIVING_CHAIR_01', -0.17, 0, 0.08);
     // 一层卫生间隔间：洗手盆侧碰淋浴玻璃，内收 10cm
     moveWorld('FUR_BATH1_WC_01', 0, 0, 0.10);
+    // 悬挂浴室柜的柜顶承托石板。二层柜门原本朝墙，调整朝向并贴回西墙。
+    for (const level of [1,2]) {
+      const vanity = findGroup('FUR_BATH'+level+'_VANITY_01');
+      for (const piece of vanity.children) {
+        if (/^(wood_oak|metal_black)/.test(piece.name)) piece.position.y += .14;
+      }
+      const cabinet = findGroup('wood_oak_v_'+(level===1 ? 3599 : 5198));
+      cabinet.position.z -= level===1 ? .005 : .015;
+      cabinet.scale.z *= level===1 ? .49/.48 : .51/.48;
+    }
+    rotateTo('FUR_BATH2_VANITY_01', Math.PI/2);
+    moveWorld('FUR_BATH2_VANITY_01', -.09,0,0);
+    moveWorld('FUR_BATH2_MIRROR_01', -.105,0,0);
+    const tray = findGroup('DEC_BATH2_ACC_01');
+    tray.position.set(2.55,4.47,-2.12);
+    tray.scale.x = .78;
     // 二层卧室休闲椅：椅背插进床尾 5cm
     moveWorld('DEC_BED2_CHAIR_01', -0.08, 0, 0);
     // 餐厅边柜上的装饰画：居中到边柜上方
