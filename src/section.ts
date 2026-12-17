@@ -23,7 +23,7 @@ export function sectionGeometry(geometry: T.BufferGeometry) {
   const { scene, renderer } = HV.app;
   const plane = new T.Plane();
   const cap = new T.Group();
-  const layers: T.Material[] = [];
+  const clipMaterials = new Set<T.Material>();
   const meshes = new Map<T.Mesh, T.Material>();
   const shaders = new Map<string, T.Material>();
   let active = false;
@@ -54,9 +54,9 @@ export function sectionGeometry(geometry: T.BufferGeometry) {
     root.traverse((o: T.Mesh) => {
       if (!o.isMesh) return;
       const m = o.material;
-      if (Array.isArray(m)) layers.push(...m);
+      if (Array.isArray(m)) m.forEach(material => clipMaterials.add(material));
       else {
-        layers.push(m);
+        clipMaterials.add(m);
         if (building && (!o.userData.comp || ['part','furniture'].includes(o.userData.comp.type)) && !m.transparent && !o.userData.ground) meshes.set(o, m);
       }
     });
@@ -105,7 +105,7 @@ export function sectionGeometry(geometry: T.BufferGeometry) {
         });
         m.clippingPlanes = active ? [plane] : null;
         shaders.set(key, m);
-        layers.push(m);
+        clipMaterials.add(m);
       }
       mesh.material = shaders.get(key);
     }
@@ -122,7 +122,7 @@ export function sectionGeometry(geometry: T.BufferGeometry) {
     }
     if (active !== !!axis) {
       active = cap.visible = renderer.localClippingEnabled = !!axis;
-      for (const m of new Set(layers)) {
+      for (const m of clipMaterials) {
         m.clippingPlanes = active ? [plane] : null;
         m.clipShadows = active;
         m.needsUpdate = true;
@@ -132,5 +132,5 @@ export function sectionGeometry(geometry: T.BufferGeometry) {
     HV.select(null);
     HV.perf.invalidate();
   }
-  return { slice, surface, clipped };
+  return { slice, surface, clipped, clipMaterials };
 }

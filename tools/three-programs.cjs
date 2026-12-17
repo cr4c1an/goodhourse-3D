@@ -12,10 +12,20 @@ module.exports = function threePrograms() {
   if (begin<0 || end<0 || !src.includes(query)) throw Error('请核对 three r147 的 WebGLProgram 和 WebGLRenderer');
   src = src.slice(0,begin) + `
     const check = () => { ${src.slice(begin,end)} };
-    if (renderer.debug.pendingPrograms) renderer.debug.pendingPrograms.push({program,check});
+    if (renderer.debug.batch) renderer.debug.batch.pending.push({program,check});
     else check();
   ` + src.slice(end);
-  src = src.replace(query,'if (_this.debug.pendingPrograms) return program;\n'+query);
+  // 只为支持剖面的物件链接单剖面版本，复用原来的 uniform 和材质缓存。
+  src = src.replace(query,`
+    if (_this.debug.batch) {
+      if (parameters.uniforms && (_this.debug.batch.clipMaterials.has(material) || material.clippingPlanes?.length)) {
+        parameters.numClippingPlanes = 1;
+        const key = programCache.getProgramCacheKey(parameters);
+        programs.set(key, programCache.acquireProgram(parameters,key));
+      }
+      return program;
+    }
+    ${query}`);
   const file = path.join(ROOT,'build/three-r147.js');
   fs.mkdirSync(path.dirname(file),{recursive:true});
   fs.writeFileSync(file,src);

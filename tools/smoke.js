@@ -275,7 +275,7 @@ async function run() {
     await page.evaluate(() => HV.ready);
     const light = await page.evaluate(require('./test-lighting.cjs'));
     assert.deepEqual(errs, []);
-    console.log('通过 · 极致档反射、透射绘制、阴影深度与单灯开关像素对照', light);
+    console.log('通过 · 极致档反射、透射绘制、阴影深度、单灯开关与剖面恢复像素对照', light);
     await page.setViewportSize({width:1280,height:800});
     const first = await checkLayout(page);
     const second = await checkLayout(page);

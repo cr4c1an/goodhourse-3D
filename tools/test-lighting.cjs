@@ -51,7 +51,23 @@ module.exports = function lighting() {
   if (water[1]<65 || water[1]-water[0]<12) throw Error('水面视线或透光异常 '+water);
   const texture = renderer.properties.get(HV.site.getObjectByName('POOL_water').material).uniforms.hvAtlas.value;
   if (texture.image.width!==1536 || texture.image.height!==2304) throw Error('反射探针图集缺失');
+  // 固定相机、光源和人物。切开时必须真的露出一层，退出时恢复同一幅住宅。
+  const top = HV.CAMS.top;
+  function overhead() {
+    renderer.shadowMap.needsUpdate = true;
+    expose(top.p,top.t,top.fov);
+  }
+  overhead();
+  const whole = bytes.slice();
+  HV.inspector.slice('y',1.6);
+  overhead();
+  let changed = 0;
+  for (let i=0; i<bytes.length; i+=4) if (Math.abs(whole[i]-bytes[i])>8) changed++;
+  if (changed<w*h*.04) throw Error('一层剖面未显示');
+  HV.inspector.slice(null);
+  overhead();
+  if (whole.some((v,i) => bytes[i]!==v)) throw Error('退出剖面后画面未恢复');
   const added = renderer.info.programs.slice(warm).filter(p => /^Mesh(Standard|Physical|Lambert)Material$/.test(p.name));
-  if (added.length) throw Error('首次进入客厅或查看池水编译了额外表面材质');
-  return {dark,lit,water,glass};
+  if (added.length) throw Error('客厅、池水或剖面临时编译了额外表面材质');
+  return {dark,lit,water,glass,changed};
 };

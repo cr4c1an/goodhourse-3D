@@ -248,11 +248,12 @@
     // 室内陈设和演示设备，相同材质与网格类型仍然共用一个程序。
     depthTarget(HV.app.sun.shadow);
     const gl = renderer.getContext(), ext = gl.getExtension('KHR_parallel_shader_compile');
-    const pending = renderer.debug.pendingPrograms = [];
+    const pending = [];
+    renderer.debug.batch = { pending, clipMaterials:HV.inspector.clipMaterials };
     if (post) renderer.setRenderTarget(post.target);
     renderer.compile(scene, camera);
     if (post) renderer.setRenderTarget(null);
-    renderer.debug.pendingPrograms = null;
+    renderer.debug.batch = null;
     const count = pending.length, bar = document.getElementById('loadBar');
     while (pending.length) {
       for (let i=pending.length-1; i>=0; i--) {
@@ -264,6 +265,14 @@
       bar.style.width = 90 - Math.round(40*pending.length/count) + '%';
       if (pending.length) await new Promise(requestAnimationFrame);
     }
+    // 投影材质在 r147 的阴影通道内按需生成。加载层关闭前实际走一次剖面，
+    // 首次正常帧会重新投影整栋住宅，后续只在需要时更新。
+    HV.inspector.slice('y',1.6);
+    fitShadow(HV.app.sun);
+    renderer.shadowMap.needsUpdate = true;
+    perf.shadowPasses++;
+    render(scene,camera);
+    HV.inspector.slice(null);
   }
 
   function render(scene, camera) {
