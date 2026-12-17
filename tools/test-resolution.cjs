@@ -10,13 +10,17 @@ const { code } = transformSync(fs.readFileSync(ROOT + '/src/performance.ts', 'ut
 class Renderer {
   domElement = {};
   shadowMap = {};
-  getContext() { return { getExtension() {}, getContextAttributes: () => ({ antialias: true }) }; }
+  capabilities = { isWebGL2:false };
+  constructor({canvas}) { this.gpu = canvas.gpu; }
+  getContext() {
+    return { getExtension: () => ({}), getParameter: () => this.gpu, getContextAttributes: () => ({ antialias:true }) };
+  }
   setDrawingBufferSize(w, h, s) {
     this.domElement = { width: Math.floor(w * s), height: Math.floor(h * s) };
   }
 }
 
-function view(search, devicePixelRatio = 1) {
+function view(search, devicePixelRatio = 1, gpu = '') {
   const HV = { app: { sun: new T.DirectionalLight() }, trees: [] };
   const camera = new T.PerspectiveCamera();
   let now = 1;
@@ -26,8 +30,9 @@ function view(search, devicePixelRatio = 1) {
     location: { search }, URLSearchParams, innerWidth: 1920, innerHeight: 1080, devicePixelRatio,
     performance: { now: () => now }
   });
-  const renderer = HV.perf.configure({});
-  return function frames(n, dt) {
+  const renderer = HV.perf.configure({gpu});
+  HV.app.sun.shadow.mapSize.setScalar(HV.quality.shadow);
+  function frames(n, dt) {
     for (let i = 0; i < n; i++) {
       now += typeof dt === 'number' ? dt : dt(i);
       camera.position.x += .02;
@@ -36,9 +41,19 @@ function view(search, devicePixelRatio = 1) {
       assert.ok(width * height <= HV.quality.pixels);
     }
     return renderer.domElement.width;
-  };
+  }
+  return Object.assign(frames,{HV,renderer});
 }
 
+for (const [gpu,detail] of [
+  ['Intel(R) HD Graphics 520',0], ['Intel(R) UHD Graphics 620',0], ['SwiftShader',0],
+  ['Intel(R) UHD Graphics (0x000046A3)',1], ['',1], ['NVIDIA GeForce RTX 4070 Laptop GPU',2], ['Apple M4',2]
+]) assert.equal(view('',1,gpu).HV.quality.detail,detail,gpu);
+assert.equal(view('?quality=low',1,'NVIDIA GeForce RTX 4070').HV.quality.detail,0);
+
+const balanced = view('',1,'Intel(R) UHD Graphics');
+assert.equal(balanced(160,16.667),1600);
+assert.equal(balanced(180,33.333),1120);
 const ultra = view('?quality=ultra');
 assert.equal(ultra(210, 16.667), 2112);
 assert.equal(ultra(210, 16.667), 2400);
@@ -51,4 +66,20 @@ assert.equal(view('?quality=ultra', 2)(440, 16.667), 2560);
 const high = view('?quality=high');
 assert.equal(high(160, 16.667), 1920);
 assert.equal(high(180, 33.333), 1536);
-console.log('通过 · 移动分辨率、超采样、慢帧回退、冷却时间和高 DPI 像素上限');
+const cached = view('?quality=high');
+const { perf,app } = cached.HV;
+cached.renderer.capabilities.isWebGL2 = true;
+cached(1,20);
+const full = app.sun.shadow.map;
+assert.equal(perf.depth.value,full.depthTexture);
+assert.equal(full.width,2048);
+for (let i=0; i<5; i++) {
+  perf.invalidate();
+  cached(1,30);
+}
+assert.equal(perf.depth.value,app.sun.shadow.map.depthTexture);
+assert.equal(app.sun.shadow.map.width,1536);
+cached(14,20);
+assert.equal(app.sun.shadow.map,full);
+assert.equal(perf.depth.value,full.depthTexture);
+console.log('通过 · 移动分辨率、超采样、慢帧回退、高 DPI 像素上限与阴影深度缓存切换');

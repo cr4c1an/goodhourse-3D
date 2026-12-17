@@ -1,4 +1,4 @@
-import { landscape, leafCoverage, seeded as rng } from './landscape';
+import { landscape, leafLight, seeded as rng } from './landscape';
 /* ============================================================
    vegetation.js — 程序化乔木（纯 three.js，不依赖外部资产）
    ------------------------------------------------------------
@@ -12,47 +12,48 @@ import { landscape, leafCoverage, seeded as rng } from './landscape';
   var HV = (window.HV = window.HV || {});
   if (!T) return;
 
-  /* 手绘一束小枝叶；让缩小后的叶簇中心仍有足够覆盖率通过 alphaTest。 */
+  // 不规则枝条和成对叶脉。不同长度的小叶让树冠外缘保持空隙。
   function leafTexture(seed) {
     const c = document.createElement('canvas');
-    c.width = c.height = 256;
+    c.width = c.height = 512;
     const g = c.getContext('2d'), r = rng(seed);
-    function blade(x, y, angle, length, hue, brightness) {
-      const w = length * (.19 + .12 * r());
+    function blade(x,y,a,len,hue,value) {
+      const w = len*(.15+.11*r());
       g.save();
-      g.translate(x, y);
-      g.rotate(angle);
-      const gradient = g.createLinearGradient(0, -w, 0, w);
-      gradient.addColorStop(0, 'hsl(' + hue + ',36%,' + (brightness + 9) + '%)');
-      gradient.addColorStop(.46, 'hsl(' + hue + ',37%,' + brightness + '%)');
-      gradient.addColorStop(1, 'hsl(' + hue + ',39%,' + (brightness - 7) + '%)');
+      g.translate(x,y);
+      g.rotate(a);
+      const gradient = g.createLinearGradient(0,-w,0,w);
+      for (const [t,light] of [[0,9],[.48,3],[.51,-5],[1,0]]) {
+        gradient.addColorStop(t,'hsl('+hue+',31%,'+(value+light)+'%)');
+      }
       g.fillStyle = gradient;
       g.beginPath();
-      g.moveTo(0, 0);
-      g.bezierCurveTo(length * .31, -1.3 * w, length * .71, -w, length, 0);
-      g.bezierCurveTo(length * .72, w, length * .32, 1.33 * w, 0, 0);
+      g.moveTo(0,0);
+      g.bezierCurveTo(.27*len,-1.4*w,.71*len,-w,len,-w*.12);
+      g.bezierCurveTo(.71*len,w,.29*len,1.2*w,0,0);
       g.fill();
       g.restore();
     }
-    for (let i = 0; i < 10; i++) {
-      const angle = Math.PI * 2 * (i + .35 * r()) / 10;
-      const len = 64 + 37 * r(), hue = 74 + 32 * r();
+    for (let i=0; i<19; i++) {
+      const a = i*2.4 + .45*r(), len = 105+100*r();
+      const hue = 79+29*r(), light = 21+13*r();
       g.save();
-      g.translate(128, 128);
-      g.rotate(angle);
-      g.strokeStyle = '#665533';
-      g.lineWidth = 1.5;
+      g.translate(222+64*r(),229+48*r());
+      g.rotate(a);
+      const bend = 43*r()-18;
       g.beginPath();
-      g.moveTo(0, 0);
-      g.lineTo(len, 0);
+      g.moveTo(0,0);
+      g.quadraticCurveTo(len*.5,0,len,bend);
+      g.strokeStyle = '#564931';
+      g.lineWidth = 2;
       g.stroke();
-      for (let j = 0; j < 6; j++) {
-        const start = (j + .55) * len / 6;
-        for (const side of [-1, 1]) {
-          blade(start, 0, side * (.37 + .82 * r()), 23 + 14 * r(), hue + 8 * r(), 23 + 9 * r() + j);
+      for (let j=1; j<=9; j++) {
+        const t = (j-.4*r())/9;
+        for (const side of [-1,1]) {
+          blade(len*t,t*t*bend,side*(.45+.84*r())+.2,25+32*r(),hue+6*r(),light+11*t);
         }
       }
-      blade(len - 8, 0, .1, 26, hue, 35);
+      blade(len-7,bend,.15,38,hue,42);
       g.restore();
     }
     const tex = new T.CanvasTexture(c);
@@ -132,18 +133,18 @@ import { landscape, leafCoverage, seeded as rng } from './landscape';
     LEAF_TEX = leafTexture(7);
     BARK_TEX = barkTexture();
     SHADOW_TEX = shadowTexture();
-    leafMat = new T.MeshLambertMaterial({
-      map: LEAF_TEX, color: 0xffffff, emissive: 0x172616,
+    leafMat = new T.MeshBasicMaterial({
+      map: LEAF_TEX,
       alphaTest: 0.23, transparent: false, side: T.DoubleSide
     });
-    leafCoverage(leafMat);
+    leafLight(leafMat,true);
     farMat = crownMaterial();
     proxyMat = new T.MeshBasicMaterial({
       map: LEAF_TEX, alphaTest: leafMat.alphaTest, side: T.DoubleSide,
       colorWrite: false, depthWrite: false
     });
     barkMat = new T.MeshStandardMaterial({
-      map: BARK_TEX, color: 0xa99782, roughness: 0.94, metalness: 0
+      map: BARK_TEX, color: 0xead4b4, roughness: 0.94, metalness: 0
     });
     barkMat.envMapIntensity = 0.55;
   }
@@ -183,7 +184,7 @@ import { landscape, leafCoverage, seeded as rng } from './landscape';
     const m = new T.Matrix4(), tint = new T.Color();
     for (let i = 0; i < mid.count; i++) {
       near.getMatrixAt(i * 4, m);
-      mid.setMatrixAt(i, m.scale(new T.Vector3(1.91, 1.91, 1.91)));
+      mid.setMatrixAt(i, m.scale(new T.Vector3(1.74, 1.74, 1.74)));
       near.getColorAt(i * 4, tint);
       mid.setColorAt(i, tint);
     }
@@ -223,7 +224,6 @@ import { landscape, leafCoverage, seeded as rng } from './landscape';
     counts.fill(0);
     const day = HV.themes.comfort.dayFactor;
     farMat.color.setScalar(.10 + .79 * day);
-    leafMat.emissive.setRGB(.029, .053, .018).multiplyScalar(.085 + .915 * day);
     updateLandscape(day);
     for (const tree of HV.trees) {
       const lod = tree.lod;
@@ -259,7 +259,7 @@ import { landscape, leafCoverage, seeded as rng } from './landscape';
       var len = dir.length();
       if (len < 0.02) return;
       dir.normalize();
-      var geo = new T.CylinderGeometry(Math.max(0.008, r1), Math.max(0.01, r0), len, 7, 1, true);
+      var geo = new T.CylinderGeometry(Math.max(0.008, r1), Math.max(0.01, r0), len+Math.min(r0,r1)*.66, 8, 1, true);
       var q = new T.Quaternion().setFromUnitVectors(UP, dir);
       var m = new T.Matrix4().compose(
         new T.Vector3().addVectors(p0, p1).multiplyScalar(0.5), q, new T.Vector3(1, 1, 1)
@@ -278,11 +278,13 @@ import { landscape, leafCoverage, seeded as rng } from './landscape';
     var p = new T.Vector3(0, 0, 0);
     var dir = new T.Vector3((r() - 0.5) * 0.14, 1, (r() - 0.5) * 0.14).normalize();
     var trunkH = (opts.trunk || 3.0) * s;
-    var rad0 = 0.17 * s;
+    var rad0 = .137 * s;
+    const lean = new T.Vector3(Math.cos(opts.seed),0,Math.sin(opts.seed));
     var nSeg = 4;
     for (var i = 0; i < nSeg; i++) {
       var len = trunkH / nSeg * (1 - i * 0.05);
       var p1 = p.clone().addScaledVector(dir, len);
+      p1.addScaledVector(lean,s*.092*Math.sin(1.8*i));
       addSeg(p, p1, rad0, rad0 * 0.80);
       p = p1;
       rad0 *= 0.80;
@@ -298,10 +300,13 @@ import { landscape, leafCoverage, seeded as rng } from './landscape';
       var t = b / (nMain - 1);
       var start = crownBase.clone().multiplyScalar(1 - .88 * s * (1 - t) / crownBase.y);
       var azimuth = b * 2.39996 + r() * .5;
-      var out = new T.Vector3(Math.cos(azimuth), .80 + r() * .62, Math.sin(azimuth)).normalize();
+      var out = new T.Vector3(Math.cos(azimuth), .36 + .57*t + r() * .62, Math.sin(azimuth)).normalize();
       var L = (1.30 + r() * 0.95) * s;
       var end = start.clone().addScaledVector(out, L);
-      addSeg(start, end, rad0 * 1.4, rad0 * 0.85);
+      const bend = start.clone().lerp(end,.48).addScaledVector(lean,.2*s*Math.cos(b*2.9));
+      bend.y -= s*.14;
+      addSeg(start,bend,rad0*1.3,rad0);
+      addSeg(bend,end,rad0,rad0*.72);
       tips.push({ p: end, r: (0.62 + r() * 0.38) * s });
 
       for (var k = 0; k < 2; k++) {
@@ -334,7 +339,7 @@ import { landscape, leafCoverage, seeded as rng } from './landscape';
       tp.count = n;
       total += n;
     });
-    var inst = new T.InstancedMesh(new T.PlaneGeometry(0.72 * s, 0.72 * s), leafMat, total);
+    var inst = new T.InstancedMesh(new T.PlaneGeometry(0.68 * s, 0.68 * s), leafMat, total);
     inst.name = 'VEG_LEAVES';
     inst.frustumCulled = false;
     var idx = 0;
@@ -356,8 +361,8 @@ import { landscape, leafCoverage, seeded as rng } from './landscape';
         dummy.scale.setScalar(.64 + r() * .48);
         dummy.updateMatrix();
         inst.setMatrixAt(idx, dummy.matrix);
-        var g1 = .58 + r() * .38 + v.y * .24;
-        col.setRGB(g1 * (0.74 + r() * 0.2), g1 * 0.97, g1 * (0.5 + r() * 0.16));
+        var g1 = .65 + r() * .4 + v.y * .32;
+        col.setRGB(g1 * (.77 + r() * .32 + .14*Math.cos(opts.seed)), g1*.94, g1 * (.8 + r() * .28));
         inst.setColorAt(idx, col);
         idx++;
       }
@@ -366,6 +371,7 @@ import { landscape, leafCoverage, seeded as rng } from './landscape';
     if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
     group.add(inst);
     buildLevels(group, tips, inst, s);
+    group.lod.levels.forEach(o => { o.renderOrder = 38; });
 
     return group;
   }

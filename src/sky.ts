@@ -17,7 +17,16 @@ function clouds() {
     }
   }
   const data = new Uint8Array(n * n * 4);
-  field.forEach((v,i) => data[4*i] = Math.min(255, 255*v));
+  // 预存云层厚度和两个方向的坡度，随太阳位置改变云的亮边，仍只查一次纹理。
+  const at = (x: number,y: number) => field[(y+n)%n*n+(x+n)%n];
+  const encode = (v: number) => Math.max(0, Math.min(255, 128+410*v));
+  field.forEach((v,i) => {
+    const x=i%n, y=Math.floor(i/n);
+    data[4*i] = Math.min(255, 255*v);
+    data[4*i+1] = encode(at(x-3,y)-at(x+3,y));
+    data[4*i+2] = encode(at(x,y-3)-at(x,y+3));
+    data[4*i+3] = 255;
+  });
   const tex = new T.DataTexture(data,n,n);
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
   tex.generateMipmaps = tex.needsUpdate = true;
@@ -49,15 +58,18 @@ export function atmosphere() {
       void main() {
         vec3 view = normalize(ray);
         float h = max(view.y, 0.);
-        vec3 col = mix(botColor, midColor, smoothstep(0., .25, h));
-        col = mix(col, topColor, smoothstep(.22, .88, h));
+        vec3 col = mix(botColor, midColor, smoothstep(-.025,.2,h));
+        col = mix(col,topColor,smoothstep(.09,.78,h));
         float d = max(dot(view, sunDir), 0.);
         vec2 uv = .13 * view.xz / (.095 + h) + vec2(.037,.008) * hour;
-        float noise = texture2D(cloudAtlas,uv).r;
-        float cover = smoothstep(.46 - .24 * rain,.71 - .24 * rain,noise) * smoothstep(.005,.14,h);
-        vec3 cloud = mix(.65 * midColor, mix(vec3(1.),sunColor,.56), daylight);
-        cloud *= 1. - .42 * rain;
-        col = mix(col,cloud,cover * (.38 + .32 * rain));
+        vec3 noise = texture2D(cloudAtlas,uv).rgb;
+        float cover = smoothstep(.51-.26*rain,.665-.26*rain,noise.r)*smoothstep(.018,.12,h);
+        float silver = .46+dot(noise.gb-.5,sunDir.xz);
+        float edge = smoothstep(.12,.91,silver+.6*(.68-noise.r));
+        vec3 cloud = mix(.77*midColor+.1*botColor,mix(vec3(1.),sunColor,.54),(.46+.54*edge)*daylight);
+        cloud *= 1.-.41*rain;
+        col = mix(col, cloud, cover*(.72+.15*rain));
+        col += sunColor*(.31*d*d*sunPower*(1.-smoothstep(.04,.41,h))*(1.-daylight));
         float glare = .12 * pow(d, 6.) + .48 * pow(d,65.) + 1.5 * smoothstep(.99988,.99997,d);
         gl_FragColor = vec4(col + sunColor * glare * sunPower * (1. - .82 * cover),1.);
         #include <encodings_fragment>

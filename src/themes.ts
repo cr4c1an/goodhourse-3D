@@ -19,8 +19,8 @@ import { rainTank } from './underground';
     { h: 0, top: 0x080f1d, mid: 0x0f1826, bot: 0x18212f, fog: 0x121a26, sun: 0x7a8fc0, pw: 0.15, star: 1, amb: 0.10, hemi: 0.20 },
     { h: 5, top: 0x203354, mid: 0x5b5a72, bot: 0xc08a6a, fog: 0x8a7f7a, sun: 0xffb07a, pw: 0.8, star: 0.5, amb: 0.14, hemi: 0.34 },
     { h: 7.5, top: 0x5488bb, mid: 0xa3bfd4, bot: 0xeeddc2, fog: 0xd6cfc0, sun: 0xffd7a8, pw: 1.0, star: 0, amb: 0.06, hemi: 0.32 },
-    { h: 12, top: 0x3f83c6, mid: 0x8fbcdd, bot: 0xd3e2ec, fog: 0xc3d5e0, sun: 0xfff8ea, pw: 1.0, star: 0, amb: 0.05, hemi: 0.30 },
-    { h: 16.5, top: 0x3f74a4, mid: 0x9db8cb, bot: 0xd9dbd2, fog: 0xc6cfd2, sun: 0xffe2c0, pw: 1.0, star: 0, amb: 0.05, hemi: 0.30 },
+    { h: 12, top: 0x3376c3, mid: 0x78b2df, bot: 0xc3daed, fog: 0xb4cde1, sun: 0xfff8ea, pw: 1.0, star: 0, amb: 0.05, hemi: 0.30 },
+    { h: 16.5, top: 0x336da7, mid: 0x87adce, bot: 0xdad7cc, fog: 0xc4ced6, sun: 0xffe2c0, pw: 1.0, star: 0, amb: 0.05, hemi: 0.30 },
     { h: 18.5, top: 0x2c3956, mid: 0x6a5a6c, bot: 0xc07a5e, fog: 0x7a6a6a, sun: 0xff9c6a, pw: 0.8, star: 0.4, amb: 0.13, hemi: 0.32 },
     { h: 20.5, top: 0x0a1120, mid: 0x121b2a, bot: 0x1b2434, fog: 0x141c28, sun: 0x7a8fc0, pw: 0.15, star: 1, amb: 0.10, hemi: 0.20 },
     { h: 24, top: 0x080f1d, mid: 0x0f1826, bot: 0x18212f, fog: 0x121a26, sun: 0x7a8fc0, pw: 0.15, star: 1, amb: 0.10, hemi: 0.20 }
@@ -135,7 +135,7 @@ import { rainTank } from './underground';
     app.sun.position.copy(dir).multiplyScalar(46);
     app.sun.position.y = Math.max(2, app.sun.position.y);
     app.sun.target.position.set(0, 0, 0);
-    app.sun.intensity = T.MathUtils.smoothstep(so.alt, 0, .48) * (G.rainOn ? .26 : 2.52);
+    app.sun.intensity = T.MathUtils.smoothstep(so.alt, 0, .48) * (G.rainOn ? .23 : 1.72);
     const sk = skyAt(skyHour(h));
     if (G.rainOn) {
       const grey = new T.Color(0x8d9ca9).multiplyScalar(.075 + elevation * 1.2);

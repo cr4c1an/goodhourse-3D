@@ -1,5 +1,6 @@
 /* 场地以米为单位。保留原地坪拓扑，避免破坏雨水池剖切。 */
 import * as T from 'three';
+import { filterSun } from './sun-shadow';
 
 const tau = Math.PI * 2;
 export function seeded(seed: number) {
@@ -21,32 +22,113 @@ export function leafCoverage(material: T.Material) {
   };
 }
 
+// 叶卡的朝向只决定轮廓。树冠按枝梢相对树心的方向受光，背光时透出暖色。
+export function leafLight(m: T.Material, crown: boolean) {
+  leafCoverage(m);
+  const previous = m.onBeforeCompile;
+  m.onBeforeCompile = function(shader,r) {
+    previous.call(m,shader,r);
+    const sky = HV.app.skyUniforms;
+    Object.assign(shader.uniforms,{
+      leafSun:sky.sunDir, leafPower:sky.sunPower, leafTint:sky.sunColor, leafDay:sky.daylight
+    });
+    const normal = crown ?
+      'normalize(mat3(modelMatrix)*vec3(center.x,1.25*(center.y-3.05),center.z)+.5*tilt)' :
+      'normalize(vec3(tilt.x,.85+tilt.y,tilt.z))';
+    shader.vertexShader = `
+      uniform vec3 leafSun,leafTint;
+      uniform float leafPower,leafDay;
+    ` + shader.vertexShader.replace('#include <color_vertex>',`
+      #include <color_vertex>
+      vec3 center = instanceMatrix[3].xyz;
+      vec3 tilt = normalize(mat3(modelMatrix)*instanceMatrix[2].xyz);
+      vec3 outward = `+normal+`;
+      vec3 eye = normalize(-(modelViewMatrix*vec4(center,1.)).xyz*mat3(viewMatrix));
+      float back = max(0.,dot(-eye,leafSun));
+      float wrap = max(0.,dot(outward,leafSun)*.78+.22);
+      float openness = .76+.24*outward.y;
+      vec3 light = (.052+leafDay*.73)*vec3(.92,.93,1.11)*openness;
+      light += leafTint*leafPower*(.81*wrap + vec3(.62,.47,.21)*back*back*openness);
+      vColor.xyz *= light;
+    `);
+  };
+  m.customProgramCacheKey = () => crown ? 'HV_Tree' : 'HV_Shrub';
+}
+
+function shrubTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 384;
+  const g = c.getContext('2d'), r = seeded(123);
+  g.fillStyle = '#636e60';
+  g.fillRect(0,0,384,384);
+  for (let i=0; i<3500; i++) {
+    const k = Math.floor(85+159*r());
+    g.fillStyle = 'rgb('+k+','+k+','+Math.floor(.94*k)+')';
+    g.beginPath();
+    g.ellipse(384*r(),384*r(),4+6*r(),2+4*r(),r()*tau,0,tau);
+    g.fill();
+  }
+  const map = new T.CanvasTexture(c);
+  map.wrapS = map.wrapT = T.RepeatWrapping;
+  map.repeat.set(1.7,.93);
+  return map;
+}
+
 // 同一套世界坐标铺设草坪和远景。雨水池镂空后 ShapeGeometry 的默认 UV 也是 (x, -z)。
 export function turf() {
-  const r = seeded(1327), n = 256, data = new Uint8Array(n * n * 4);
-  for (let i = 0; i < n * n; i++) {
-    const x = i % n * tau / n, y = Math.floor(i / n) * tau / n;
-    const moss = Math.sin(x + 2 * y + Math.sin(3 * x)) * 4 + Math.cos(3 * x - y) * 3;
-    const grain = (r() - .5) * 21 + 1.8 * Math.sin(7 * x + .2 * Math.cos(y));
-    data[4 * i] = 85 + moss * 1.6 + grain;
-    data[4 * i + 1] = 108 + moss + grain;
-    data[4 * i + 2] = 63 + moss * .5 + grain;
-    data[4 * i + 3] = 255;
+  const r = seeded(1327), n = 512, data = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n*n; i++) {
+    const x = i%n*tau/n, y = Math.floor(i/n)*tau/n;
+    const m = Math.sin(2*x+y+Math.sin(y))*2 + Math.cos(x-3*y)*1.4 + Math.sin(6*y+4*x);
+    const straw = r()-.5;
+    data[4*i] = 78 + 1.7*m + straw*36;
+    data[4*i+1] = 104 + 1.25*m + straw*32;
+    data[4*i+2] = 54 + m + straw*21;
+    data[4*i+3] = 255;
   }
-  const map = new T.DataTexture(data, n, n);
+  // 同一纹理的两个尺度分别表现草叶和较缓的土壤、含水量变化。
+  for (let i=0; i<37000; i++) {
+    const x = Math.floor(n*r()), y = Math.floor(n*r()), v = (r()-.42)*36;
+    const dx = 1.7*(r()-.5), length = 2+4*r();
+    for (let j=0; j<length; j++) {
+      const k = 4*((y+j)%n*n + (x+Math.round(j*dx)+n)%n);
+      const f = 1-j/length;
+      data[k] = Math.min(255,Math.max(0,data[k]+v*f));
+      data[k+1] = Math.min(255,Math.max(0,data[k+1]+v*f));
+      data[k+2] = Math.min(255,Math.max(0,data[k+2]+v*f*.6));
+    }
+  }
+  const map = new T.DataTexture(data,n,n);
   map.encoding = T.sRGBEncoding;
   map.wrapS = map.wrapT = T.RepeatWrapping;
-  map.repeat.set(1 / 10, 1 / 10);
+  map.repeat.set(1/4.8,1/4.8);
+  map.anisotropy = HV.quality.detail>=2 ? 4 : 1;
   map.magFilter = T.LinearFilter;
   map.minFilter = T.LinearMipmapLinearFilter;
   map.generateMipmaps = map.needsUpdate = true;
-  const material = new T.MeshLambertMaterial({ map, name: 'GardenTurf' });
+  const material = new T.MeshLambertMaterial({map,name:'GardenTurf'});
+  material.onBeforeCompile = shader => {
+    filterSun(shader);
+    shader.uniforms.skyFill = HV.app.skyUniforms.daylight;
+    shader.fragmentShader = 'uniform float skyFill;\n'+shader.fragmentShader
+      .replace('#include <map_fragment>',`
+        #include <map_fragment>
+        vec2 patchUV = mat2(.16,-.12,.12,.16)*vUv;
+        float patchTone = texture2D(map,patchUV).r;
+        diffuseColor.rgb *= clamp(.78 + 2.55*patchTone,.74,1.27);
+      `)
+      .replace('#include <output_fragment>',`
+        outgoingLight += vec3(.18,.22,.23)*diffuseColor.rgb*skyFill;
+        #include <output_fragment>
+      `);
+  };
   return (o: T.Mesh) => {
     const p = o.geometry.attributes.position;
     const uv = new T.BufferAttribute(new Float32Array(2 * p.count), 2);
     for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i), -p.getZ(i));
     o.geometry.setAttribute('uv', uv);
     o.material = material;
+    o.renderOrder = 80;
     o.castShadow = false;
   };
 }
@@ -95,8 +177,8 @@ function woodland(scene: T.Scene) {
       for (let j = 0; j < 350; j++) {
         const a = tau * r(), d = Math.sqrt(r()) * (.88 + .11 * Math.sin(7 * a + i));
         const px = x + w * Math.cos(a) * d, py = 256 - h * (.62 + .36 * d * Math.sin(a));
-        const bright = 53 + 26 * r() + (256 - py) / 17 - 9 * layer;
-        g.fillStyle = 'hsl(90, 8%, ' + bright + '%)';
+        const bright = 45 + 26 * r() + (256 - py) / 13 - 9 * layer;
+        g.fillStyle = 'hsl(91, 20%, ' + bright + '%)';
         g.beginPath();
         g.arc(px, py, 1.4 + r() * 5.2, 0, tau);
         g.fill();
@@ -104,8 +186,8 @@ function woodland(scene: T.Scene) {
     }
   }
   const haze = g.createLinearGradient(0, 0, 0, 256);
-  haze.addColorStop(0, 'rgba(198,204,193,.56)');
-  haze.addColorStop(.8, 'rgba(155,166,151,.4)');
+  haze.addColorStop(0, 'rgba(193,207,202,.34)');
+  haze.addColorStop(.8, 'rgba(159,183,164,.25)');
   haze.addColorStop(1, 'rgba(105,124,115,.25)');
   g.globalCompositeOperation = 'source-atop';
   g.fillStyle = haze;
@@ -122,11 +204,11 @@ function woodland(scene: T.Scene) {
     const outer = i >= 28, a = tau * (outer ? (i - 28) / 40 : i / 28);
     const distance = (outer ? 58 : 33) + 6 * r() + (Math.cos(a) > .25 ? 5 : 0);
     o.position.set(distance * Math.sin(a), -.63, distance * Math.cos(a));
-    o.rotation.set(0, Math.PI + a, 0);
+    o.rotation.set(0, Math.PI + a + .32*Math.sin(i*12), 0);
     o.scale.set(13 + 6 * r(), (outer ? 4.25 : 3.5) + r() * 4.35, 1);
     o.updateMatrix();
     trees.setMatrixAt(i, o.matrix);
-    trees.setColorAt(i, new T.Color(outer ? 0x97aea3 : 0x617f66).multiplyScalar(.82 + .36 * r()));
+    trees.setColorAt(i, new T.Color(outer ? 0x8ca6a2 : 0x688161).multiplyScalar(.7 + .61 * r()));
   }
   trees.frustumCulled = false;
   scene.add(trees);
@@ -166,6 +248,7 @@ function gardenTiles(scene: T.Scene, source: T.InstancedMesh) {
     geo.boundingBox = box;
     geo.boundingSphere = box.getBoundingSphere(new T.Sphere());
     mesh.name = source.name;
+    mesh.renderOrder = source.name === 'HedgeBase' ? 30 : 35;
     mesh.userData.gardenTile = true;
     mesh.castShadow = source.castShadow;
     mesh.receiveShadow = source.receiveShadow;
@@ -186,17 +269,26 @@ function borders(scene: T.Scene, contact: Contact[], leaves: T.Texture) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
     const scale = 1 + .085 * Math.sin(14 * x + 5 * y) * Math.sin(11 * z);
     p.setXYZ(i, x * scale, y * scale, z * scale);
-    const k = .5 + .47 * y;
+    const k = .69 + .36 * y;
     colors.setXYZ(i, k * (1 + .16 * y), k, k * .91);
   }
   mound.setAttribute('color', colors);
-  const shrubs = new T.InstancedMesh(mound, new T.MeshLambertMaterial({ vertexColors: true }), 280);
+  const base = new T.MeshLambertMaterial({map:shrubTexture(),vertexColors:true});
+  base.onBeforeCompile = shader => {
+    filterSun(shader);
+    shader.uniforms.hvDay = HV.app.skyUniforms.daylight;
+    shader.fragmentShader = 'uniform float hvDay;\n'+shader.fragmentShader.replace('#include <output_fragment>',`
+      outgoingLight += diffuseColor.rgb*vec3(.24,.33,.39)*hvDay;
+      #include <output_fragment>
+    `);
+  };
+  const shrubs = new T.InstancedMesh(mound, base, 280);
   // 轮廓上只用少量叶片，中心由有体积的灌木承接，不依赖透明物体排序。
   const sprays = new T.InstancedMesh(new T.PlaneGeometry(1, 1),
-    new T.MeshLambertMaterial({ map: leaves, alphaTest: .24, side: T.DoubleSide }), 1100);
+    new T.MeshBasicMaterial({ map:leaves, alphaTest:.24, side:T.DoubleSide }), 2240);
   shrubs.name = 'HedgeBase';
   sprays.name = 'HedgeLeaves';
-  leafCoverage(sprays.material as T.Material);
+  leafLight(sprays.material as T.Material,false);
   shrubs.receiveShadow = shrubs.castShadow = true;
   const grass = new T.BufferGeometry(), tips = [], rgb = [];
   for (let j = 0; j < 17; j++) {
@@ -234,16 +326,22 @@ function borders(scene: T.Scene, contact: Contact[], leaves: T.Texture) {
       const y = ground + h * .45;
       o.position.set(px, y, pz);
       o.rotation.set(0, tau * r(), 0);
-      o.scale.set(w, h, w * .88);
-      tint.setHex([0x547543, 0x7b9340, 0x3d6546, 0x658347][Math.floor(r() * 4)]);
+      o.scale.set(w*.89, h*.8, w * .81);
+      tint.setHex([0x698348, 0x809546, 0x4c7545, 0x7f994c][Math.floor(r() * 4)]);
       add(shrubs, tint);
       contact.push({ x: px, y: ground + .019, z: pz, w: w * 4.6, d: w * 4.6 });
-      for (let i = 0; i < 4; i++) {
-        const a = tau * (i / 4 + j * .13);
-        o.position.set(px + .68 * w * Math.sin(a), y + h * .63, pz + .65 * w * Math.cos(a));
-        o.rotation.set(-.52, a, r(), 'YXZ');
+      for (let i = 0; i < 6; i++) {
+        const a = tau * (i / 6 + j * .13);
+        o.position.set(px + .66 * w * Math.sin(a), y + h * (.49 + .35*r()), pz + .64 * w * Math.cos(a));
+        o.rotation.set(-.32-r(), a, r(), 'YXZ');
         o.scale.set(1.5 * w, 1.25 * h, 1);
-        add(sprays, tint.setHex(i % 3 ? 0xe9f4c2 : 0xf6ce80));
+        add(sprays, tint.setHex(i % 3 ? 0xe0e5ca : 0xf9dbac));
+      }
+      for (const sign of [-1,1]) {
+        o.position.set(px+sign*w*.23, y+.83*h, pz+sign*w*.21);
+        o.rotation.set(-1.05,sign+j*2.4,j,'YXZ');
+        o.scale.set(1.65*w,1.55*w,1);
+        add(sprays,tint.setHex(sign<0 ? 0xd8ddc3 : 0xf4e9c2));
       }
       for (let i = 0; i < 2; i++) {
         const a = tau * r();

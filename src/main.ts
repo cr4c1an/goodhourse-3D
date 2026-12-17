@@ -20,6 +20,10 @@ export function start() {
   renderer.outputEncoding = T.sRGBEncoding;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
+  // 先画近处不透明物体，让深度测试淘汰被遮住的墙、地面和绿化。
+  // 相近深度仍按材质合并状态切换，剖面模板与透明排序不变。
+  renderer.setOpaqueSort((a,b) => a.groupOrder-b.groupOrder || a.renderOrder-b.renderOrder ||
+    Math.floor(a.z*120)-Math.floor(b.z*120) || a.material.id-b.material.id || a.z-b.z || a.id-b.id);
 
   const scene = new T.Scene();
   scene.fog = new T.FogExp2(0xcfdae4, 0.009);

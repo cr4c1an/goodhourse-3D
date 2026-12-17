@@ -30,7 +30,7 @@
 
   const perf = HV.perf = {
     mode, aa: '', configure, resize, frame, render, prepare, moving: false, scale: 1,
-    shadowPasses: 0, shadowSize: 0, invalidate, calls: 0, fps: 0, p95: 0
+    shadowPasses: 0, shadowSize: 0, depth: { value: null }, sunRadius: { value: new T.Vector2() }, invalidate, calls: 0, fps: 0, p95: 0
   };
   let q, renderer, post, ratio = 0, lastMove = -1000;
   let pending = true, lastShadow = -1000, last = 0, elapsed = 0, frames = [];
@@ -45,8 +45,9 @@
     const gl = renderer.getContext();
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
-    const auto = /UHD|HD Graphics|SwiftShader|llvmpipe/i.test(gpu) ? 'low' :
-      /RTX|RX [67]\d{3}/i.test(gpu) ? 'high' : 'balanced';
+    // 较新的集显也可能只报 UHD Graphics。给它均衡档和 FXAA，保留按帧时间降采样。
+    const auto = /\bHD Graphics|UHD Graphics 6\d{2}\b|SwiftShader|llvmpipe|Microsoft Basic Render/i.test(gpu) ? 'low' :
+      /RTX|RX [67]\d{3}|Apple M[2-9]/i.test(gpu) ? 'high' : 'balanced';
     q = HV.quality = presets[mode === 'auto' ? auto : mode];
     document.body.dataset.quality = q.detail;
     renderer.shadowMap.enabled = true;
@@ -61,8 +62,8 @@
 
   function resize() {
     const cap = Math.sqrt(q.pixels / (innerWidth * innerHeight));
-    // 高画质只根据实测负载调尺寸，平移或旋转本身不再触发降采样。
-    const motion = adaptive && perf.moving ? [.82, .84, 1, 1][q.detail] : 1;
+    // 仅流畅档在移动时主动降采样。均衡及以上档位只根据实测负载调整。
+    const motion = adaptive && perf.moving && q.detail === 0 ? .82 : 1;
     const next = Math.min(cap, Math.min(devicePixelRatio || 1, cap) * perf.scale * motion);
     if (ratio === next && renderer.domElement.width === Math.floor(innerWidth * next) &&
         renderer.domElement.height === Math.floor(innerHeight * next)) return;
@@ -179,9 +180,30 @@
     cam.near = -max.z;
     cam.far = -min.z;
     cam.updateProjectionMatrix();
+    // 太阳半角约 0.266°。把归一化深度差换成阴影图中两个方向的半影半径。
+    perf.sunRadius.value.set(1/dx,1/dy).multiplyScalar(.00465*(cam.far-cam.near));
     const texel = Math.max(dx, dy);
     shadow.normalBias = .9 * texel;
     shadow.bias = -.35 * texel / (cam.far - cam.near);
+  }
+
+  function depthTarget(shadow: import('three').DirectionalLightShadow) {
+    if (!renderer.capabilities.isWebGL2) return;
+    if (!shadow.map) {
+      const size = shadow.mapSize.x;
+      const depth = new T.DepthTexture(size,size,T.UnsignedIntType);
+      depth.minFilter = depth.magFilter = T.LinearFilter;
+      // r147 的 DepthTexture 尚无 compareFunction。上传回调执行时纹理仍绑定在当前单元上。
+      depth.onUpdate = () => {
+        const gl = renderer.getContext();
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL);
+      };
+      shadow.map = new T.WebGLRenderTarget(size,size,{
+        depthTexture:depth, minFilter:T.NearestFilter, magFilter:T.NearestFilter
+      });
+    }
+    perf.depth.value = shadow.map.depthTexture;
   }
 
   let night = false;
@@ -213,6 +235,7 @@
     // 动画中限制刷新频率，停止后仍会消费最后一次失效请求。
     if (pending && now - lastShadow >= [100, 83, 67, 50][q.detail]) {
       fitShadow(sun);
+      depthTarget(sun.shadow);
       renderer.shadowMap.needsUpdate = true;
       lastShadow = now;
       pending = false;
