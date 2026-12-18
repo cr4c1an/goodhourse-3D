@@ -368,6 +368,10 @@ export function shadeFinish(shader, m: T.MeshStandardMaterial) {
     vec3 mapN = vec3(grain.xy*2.-1.,1.);
     roughnessFactor *= .84+.32*grain.z;
     diffuseColor.rgb *= .86+.28*grain.a;
+    ${m.userData.drape ? `
+      vec3 quiltNormal = normal * mat3(viewMatrix);
+      diffuseColor.rgb *= clamp(1.+dot(quiltNormal,vec3(.25,0.,.54)),.64,1.25);
+    ` : ''}
   `);
   shader.fragmentShader = 'uniform float finishScale;\n' + shader.fragmentShader
     .replace('#include <normal_fragment_maps>',normal);

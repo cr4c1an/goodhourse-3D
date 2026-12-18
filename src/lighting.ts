@@ -3,7 +3,8 @@ import { filterSun } from './sun-shadow';
 import { peopleShadow, receivePeople } from './people-shadow';
 import { facade } from './envelope';
 import { refine, seams } from './upholstery';
-import { bookUV, rugUV, printFinish, shadeCloth } from './prints';
+import { bedding } from './bedding';
+import { bookUV, rugUV, printFinish, shadeCloth, quilt } from './prints';
 import { paths, pavingUV, paving, damp } from './paving';
 import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './finishes';
 
@@ -213,7 +214,7 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
       paths();
       facade(house.root);
     }
-    const materials = new Map(), fabric = new Map(), rugs = new Map(), grid = new Set(data.grid);
+    const materials = new Map(), fabric = new Map(), rugs = new Map(), folds = new Map(), grid = new Set(data.grid);
     house.root.traverse(o => {
       if (!o.isMesh) return;
       const name = o.userData.name;
@@ -243,13 +244,15 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
       if (paved) pavingUV(o);
       if (HV.perf.studio && o.material.name.startsWith('book_')) bookUV(o);
       const padded = HV.perf.studio && refine(o);
+      const cloth = HV.perf.studio && bedding(o);
       roundEdges(o);
       const rug = HV.perf.studio && rugUV(o);
-      const variants = padded ? fabric : rug ? rugs : materials;
+      const variants = padded ? fabric : cloth ? folds : rug ? rugs : materials;
       if (!variants.has(o.material)) {
         const m = o.material.clone();
         finish(m);
-        if (HV.perf.studio) printFinish(m,rug);
+        if (cloth) quilt(m);
+        else if (HV.perf.studio) printFinish(m,rug);
         if (paved) paving(m,true);
         if (m.isMeshLambertMaterial) m.emissive.set(0);
         const matte = m.roughness >= .6 && m.metalness < .1;
@@ -264,7 +267,7 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
           if (matte) shader.fragmentShader = shader.fragmentShader.replace(
             '#include <lights_fragment_end>', 'RE_IndirectDiffuse( irradiance, geometry, material, reflectedLight );');
         };
-        m.customProgramCacheKey = () => paved ? 'HV_Stairs' : padded ? 'HV_Cushion' : matte ? 'HV_Matte' : 'HV_Transport';
+        m.customProgramCacheKey = () => paved ? 'HV_Stairs' : padded ? 'HV_Cushion' : cloth ? 'HV_Duvet' : matte ? 'HV_Matte' : 'HV_Transport';
         polish(m);
         variants.set(o.material, m);
       }

@@ -148,6 +148,52 @@ export function shadeCloth() {
   return linen=paper(c,16);
 }
 
+// 每个重复单元与被面绗线对齐。搭毯另用人字纹和双边饰带。
+export function quilt(m:T.MeshStandardMaterial) {
+  const c = square(512);
+  const wool = m.name.startsWith('fab_rug');
+  const stripe = m.name==='fab_rug_dark_WEB';
+  c.fillStyle = stripe ? '#695644' : wool ? '#637470' : '#f1e8d4';
+  c.fillRect(0,0,512,512);
+  if (wool) {
+    if (!stripe) for (const y of [42,58,454,470]) {
+      c.fillStyle = '#ded2ac';
+      c.fillRect(0,y-3,512,6);
+    }
+    c.strokeStyle = 'rgba(245,235,212,.27)';
+    c.lineWidth = 2;
+    for (let y=-20;y<532;y+=5) {
+      c.beginPath();
+      c.moveTo(0,y);
+      for (let x=16;x<=512;x+=16) c.lineTo(x,y+x%32);
+      c.stroke();
+    }
+  } else {
+    const dye = c.createRadialGradient(256,256,65,256,256,342);
+    dye.addColorStop(0,'rgba(253,244,230,.74)');
+    dye.addColorStop(1,'rgba(110,88,59,.16)');
+    c.fillStyle = dye;
+    c.fillRect(0,0,512,512);
+    for (let i=0;i<2;i++) {
+      const g = c.createLinearGradient(0,0,0,512);
+      for (const [y,val] of [[0,.22],[.016,.1],[.12,0],[.88,0],[.984,.08],[1,.2]])
+        g.addColorStop(y,'rgba(99,76,60,'+val+')');
+      c.fillStyle = g;
+      c.fillRect(0,0,512,512);
+      c.fillStyle = '#ebdfca';
+      for (let x=0;x<512;x+=8) c.fillRect(x,2,5,1.5);
+      c.translate(512,0);
+      c.rotate(Math.PI/2);
+    }
+  }
+  m.map = paper(c,wool ? 44 : 14);
+  m.map.wrapS = m.map.wrapT = T.RepeatWrapping;
+  m.color.setScalar(1);
+  m.roughness = .83;
+  m.userData.drape = true;
+  m.userData.detailRepeat = .84;
+}
+
 export function printFinish(m:T.MeshStandardMaterial, rug:boolean) {
   if (rug) {
     m.map = wool(m.name.includes('dark'));
