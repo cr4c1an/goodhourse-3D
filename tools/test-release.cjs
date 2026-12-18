@@ -38,7 +38,11 @@ async function verify() {
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#benchSave').click()]);
     const file = studio ? 'export/bench-studio-release.json' : 'export/bench-release.json';
     await download.saveAs(file);
-    const { report } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const { report, lighting, rtxBudget } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.deepEqual(lighting,await page.evaluate(()=>({
+      backend:HVLightmap.backend, atlas:HVLightmap.size, bounces:HVLightmap.passes
+    })));
+    assert.equal(rtxBudget,await page.evaluate(()=>HV.perf.fastRTX));
     await shot('bench-report');
     console.log(await page.locator('#benchReport').innerText());
     await page.locator('#benchClose').click();
