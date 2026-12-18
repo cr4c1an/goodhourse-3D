@@ -65,11 +65,14 @@ assert.equal(view('?quality=ultra&adaptive=0')(440, 16.667), 1920);
 assert.equal(view('?quality=ultra', 2)(440, 16.667), 2560);
 const studio = view('?quality=studio');
 assert.equal(studio.HV.perf.studio,true);
-assert.equal(studio(815,16.667),2880);
-assert.equal(studio(55,33.333),2400);
+assert.equal(studio(600,16.667),2880);
+assert.equal(studio(210,16.667),3360);
+assert.equal(studio(210,16.667),3840);
+assert.equal(studio(55,33.333),3360);
 assert.equal(studio(300,41.667),1440);
-assert.equal(studio(320,16.667),1440);
-assert.equal(studio(150,16.667),1680);
+// 最后一次降级出现在约 28.46 s。第 39.67 s 仍在冷却，第 41.33 s 可回升一级。
+assert.equal(studio(500,16.667),1440);
+assert.equal(studio(100,16.667),1680);
 assert.equal(view('?quality=studio',3)(620,16.667),3840);
 assert.equal(view('?quality=studio&adaptive=0')(500,50),1920);
 assert.equal(view('?quality=studio',1,'',false).HV.perf.mode,'ultra');

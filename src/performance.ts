@@ -98,7 +98,8 @@
     under = median < target * .86 && (!ultra || perf.p95 < 22) ? under + 1 : 0;
     // 高精度缓冲重分配较贵。连续四个快窗口才升一级，两次慢窗口降一级并冷却。
     if (adaptive && perf.studio) {
-      const steps = [.75,.875,1,1.125,1.25,1.5];
+      // 1080p 视口最快可到 2 倍线性采样，实际总像素始终受 4K 上限约束。
+      const steps = [.75,.875,1,1.125,1.25,1.5,1.75,2];
       const i = steps.indexOf(perf.scale);
       const cap = Math.sqrt(q.pixels/(innerWidth*innerHeight))/(devicePixelRatio || 1);
       if (over >= 2 && i > 0) {
@@ -139,7 +140,7 @@
         '绘制 ' + perf.calls + ' 次    阴影 ' + perf.shadowSize + '² · ' + perf.shadowPasses + ' 次',
         '动态灯 ' + HV.lighting.active + ' / ' + q.lights + '    烘焙 ' + HV.lighting.bound + ' 件',
         '树木 近 / 中 / 远    ' + (HV.treeCounts || []).join(' / '),
-        ...(perf.studio ? ['反射 ' + ['探针','镜面','池水','地板','窗玻璃'][HV.planar.type] +
+        ...(perf.studio ? ['反射 ' + ['探针','镜面','池水','地板','窗玻璃','前庭积水'][HV.planar.type] +
           ' · 累计更新 ' + HV.planar.count + ' 次'] : []),
         '按 P 或点击 FPS 收起'
       ].join('\n');
