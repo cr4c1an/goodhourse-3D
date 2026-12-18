@@ -111,3 +111,60 @@ cached(14,20);
 assert.equal(app.sun.shadow.map,full);
 assert.equal(perf.depth.value,full.depthTexture);
 console.log('通过 · 移动分辨率、超采样、慢帧回退、超精细档与降级、高 DPI 像素上限与阴影深度缓存切换');
+
+// 校验同一帧镜头和太阳独立选网格。阴影开始前，r147 已记录颜色通道的几何引用。
+const modules = {};
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(50,16/9,.03,200);
+const renderer = {domElement:{height:1080},shadowMap:{needsUpdate:true,render(){}}};
+const sun = new T.DirectionalLight();
+sun.shadow.mapSize.setScalar(5120);
+const HV = {perf:{studio:true},inspector:{isPBR:()=>true},app:{camera,renderer,sun,scene}};
+for (const source of ['visibility','upholstery']) {
+  const compiled = transformSync(fs.readFileSync(ROOT+'/src/'+source+'.ts','utf8'),{loader:'ts',format:'cjs'});
+  const module = {exports:{}};
+  runInNewContext(compiled.code,{module,require,HV});
+  Object.assign(modules,module.exports);
+}
+const shape = new T.CylinderGeometry(.135,.097,.26,20);
+shape.setAttribute('uv2',shape.attributes.uv);
+shape.setAttribute('sunTransfer',new T.Uint8BufferAttribute(new Uint8Array(shape.attributes.position.count*4),4,true));
+shape.setAttribute('roomLamp',new T.Float32BufferAttribute(new Float32Array(shape.attributes.position.count),1));
+const jar = new T.Mesh(shape,new T.MeshBasicMaterial());
+jar.material.name = 'ceramic_white_WEB';
+modules.refine(jar);
+const fine = jar.geometry;
+assert.equal(fine.index.count,9*shape.index.count);
+const other = new T.Mesh(new T.BoxGeometry());
+other.position.x = 60;
+scene.add(jar,other);
+scene.updateMatrixWorld();
+const groups = {g1:scene,g2:scene,gRoof:scene,gFacade:scene};
+const viewCull = modules.cameraCulling({root:scene,groups,solidPanels:[]},new Set());
+function select(z) {
+  camera.position.z = z;
+  camera.updateMatrixWorld();
+  viewCull.update(camera);
+  assert.equal(other.layers.mask,0);
+  return jar.geometry;
+}
+const far = select(5);
+assert.equal(far.index.count,shape.index.count);
+assert.equal(far.attributes.uv2,fine.attributes.uv2);
+assert.equal(far.attributes.sunTransfer,fine.attributes.sunTransfer);
+renderer.shadowMap.render([sun],scene,camera);
+assert.equal(other.layers.mask,1);
+assert.equal(jar.geometry,fine);
+viewCull.restore();
+renderer.domElement.height = 2160;
+assert.equal(select(5),fine);
+viewCull.restore();
+assert.equal(select(1),fine);
+sun.shadow.mapSize.setScalar(1024);
+renderer.shadowMap.render([sun],scene,camera);
+assert.equal(jar.geometry,far);
+viewCull.restore();
+assert.equal(jar.geometry,fine);
+HV.inspector.isPBR = ()=>false;
+assert.equal(select(35),fine);
+viewCull.restore();
+console.log('通过 · 远近网格、4K 恢复、镜头外投影物与独立的太阳精度、光照坐标及通道检查');

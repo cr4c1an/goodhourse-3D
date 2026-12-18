@@ -17,8 +17,14 @@ import { cameraCulling } from './visibility';
     const rooms = baked && new T.BufferAttribute(new Float32Array(count), 1);
     const transfer = baked && new T.BufferAttribute(new Uint8Array(count * 4), 4, true);
     const cut = parts[0].geometry.attributes.cut && new T.BufferAttribute(new Float32Array(count*4),4);
-    const indices = [];
-    let start = 0;
+    const indices = [], coarse = [];
+    const canReduce = parts.some(o => o.geometry.userData.coarse);
+    let start = 0, error = 0;
+    function append(dst:number[], ids:ArrayLike<number>, flip:boolean) {
+      for (let i=0;i<ids.length;i+=3) {
+        dst.push(start+ids[i],start+ids[i+(flip ? 2 : 1)],start+ids[i+(flip ? 1 : 2)]);
+      }
+    }
     for (const mesh of parts) {
       const { attributes: a, index } = mesh.geometry;
       if (baked) transfer.array.set(a.sunTransfer.array, start*4);
@@ -38,9 +44,11 @@ import { cameraCulling } from './visibility';
       }
       // 镜像构件合并后不再由 renderer 翻转正面，需要同步翻转绕序。
       const flip = transform.determinant() < 0;
-      for (let i = 0; i < index.count; i += 3) {
-        indices.push(start + index.getX(i), start + index.getX(i + (flip ? 2 : 1)),
-          start + index.getX(i + (flip ? 1 : 2)));
+      append(indices,index.array,flip);
+      if (canReduce) {
+        const level = mesh.geometry.userData.coarse;
+        append(coarse,level?.indices || index.array,flip);
+        if (level) error = Math.max(error,level.error*transform.getMaxScaleOnAxis());
       }
       start += a.position.count;
     }
@@ -55,6 +63,7 @@ import { cameraCulling } from './visibility';
       geo.setAttribute('sunTransfer', transfer);
     }
     geo.setIndex(indices);
+    if (canReduce) geo.userData.coarse = { indices:coarse, error };
     const batch = new T.Mesh(geo, parts[0].material);
     batch.name = 'BATCH_' + batch.material.name;
     batch.userData.staticBatch = true;

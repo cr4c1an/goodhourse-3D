@@ -45,13 +45,54 @@ export function cameraCulling(house, dynamic: Set<T.Object3D>) {
   for (const mesh of scene.children) {
     if (mesh.userData.gardenTile) items.push({ mesh, box: bounds(mesh) });
   }
+  // 减少的只是索引。两套几何共用顶点和包围体，拾取、烘焙与通道检查始终用原网格。
+  const levels = items.filter(i=>i.mesh.geometry.userData.coarse).map(({mesh,box})=>{
+    const fine = mesh.geometry;
+    const {indices,error} = fine.userData.coarse;
+    const coarse = new T.BufferGeometry().setIndex(indices);
+    for (const name in fine.attributes) coarse.setAttribute(name,fine.attributes[name]);
+    coarse.boundingSphere = fine.boundingSphere;
+    coarse.boundingBox = fine.boundingBox;
+    return {mesh,fine,coarse,sphere:box.getBoundingSphere(new T.Sphere()),
+      gap:error*mesh.matrixWorld.getMaxScaleOnAxis(),far:false};
+  });
   const clip = new T.Frustum(), vp = new T.Matrix4(), last = new T.Matrix4();
   const hidden: T.Mesh[] = [], solids: Panel[] = [];
   const corner = new T.Vector3();
-  let walls = false, blocked = 0;
+  let walls = false, blocked = 0, active = false;
+  const forward = new T.Vector3();
+  // 物体最靠近相机的点也要满足误差限制。斜视场角按画面四角取上界。
+  function detail(camera:T.PerspectiveCamera) {
+    const p = camera.projectionMatrix.elements;
+    const focal = renderer.domElement.height*.5*p[5]*Math.hypot(1,1/p[0],1/p[5]);
+    const eye = camera.position.dot(camera.getWorldDirection(forward));
+    for (const o of levels) {
+      if (!o.mesh.layers.isEnabled(0)) continue;
+      const depth = forward.dot(o.sphere.center)-eye-o.sphere.radius;
+      o.far = o.gap*focal < depth*(o.far ? .8 : .62);
+      if (o.far) o.mesh.geometry = o.coarse;
+    }
+  }
+
+  // r147 先记录颜色通道的可见对象与几何引用，然后才绘制太阳阴影。
+  // 这时恢复镜头外的投影物，阴影精度仅取决于光源空间每纹素的实际尺寸。
+  const map = renderer.shadowMap;
+  if (HV.perf.studio) {
+    const render = map.render.bind(map);
+    map.render = (lights,world,view) => {
+      if (active && map.needsUpdate && world===scene) {
+        for (const mesh of hidden) mesh.layers.enable(0);
+        const {camera:c,mapSize} = HV.app.sun.shadow;
+        const texel = Math.min((c.right-c.left)/mapSize.x,(c.top-c.bottom)/mapSize.y);
+        for (const o of levels) o.mesh.geometry = o.gap<.75*texel ? o.coarse : o.fine;
+      }
+      render(lights,world,view);
+    };
+  }
+
   function update(camera: T.PerspectiveCamera) {
-    // r147 阴影通道也读取主相机的图层。阴影更新帧让两个视锥各自裁剪。
-    if (renderer.shadowMap.needsUpdate) return;
+    if (!HV.perf.studio && map.needsUpdate) return;
+    active = true;
     const { g1, g2, gRoof, gFacade } = house.groups;
     const opaque = g1.visible && g2.visible && gRoof.visible && gFacade.visible &&
       !renderer.localClippingEnabled && HV.inspector.active !== 'section';
@@ -78,9 +119,13 @@ export function cameraCulling(house, dynamic: Set<T.Object3D>) {
       }
     }
     for (const mesh of hidden) mesh.layers.disable(0);
+    if (levels.length && camera===HV.app.camera && HV.inspector.isPBR()) detail(camera);
   }
   function restore() {
+    if (!active) return;
+    active = false;
     for (const mesh of hidden) mesh.layers.enable(0);
+    for (const o of levels) o.mesh.geometry = o.fine;
   }
   return { update, restore, get hidden() { return hidden.length; }, get blocked() { return blocked; } };
 }

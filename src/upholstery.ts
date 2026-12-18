@@ -43,14 +43,18 @@ export function refine(mesh:T.Mesh<T.BufferGeometry,T.Material>) {
   const {uv2,roomLamp,sunTransfer} = src.attributes;
   const flat = half.y<half.z, pillow = !flat && half.x<=.215;
   const thickness = Math.min(half.y,half.z)*(pillow ? -1 : 1);
-  const indices = [];
-  let k = 0;
+  const indices = [], coarse = [], chord = new T.Vector3();
+  let k = 0, deviation = 0, corner = 0;
   for (let f=0;f<src.index.count;f+=3) {
     const a = src.index.getX(f), b = src.index.getX(f+1), c = src.index.getX(f+2);
+    // 每块的 0、3、9 号点正好是三个原顶点。两档共用法线、滚边和 UV 岛。
+    coarse.push(k,k+3,k+9);
     for (let y=0;y<=3;y++) for (let x=0;x<=3-y;x++,k++) {
       const v = y/3, u = x/3, w = 1-u-v;
       q.copy(points[a]).multiplyScalar(w).addScaledVector(points[b],u).addScaledVector(points[c],v);
+      chord.copy(q);
       if (padded) {
+        chord.multiply(half).add(center);
         q.multiplyScalar(norm(q,power)**(-1/power));
         n.set(slope(q.x),slope(q.y),slope(q.z)).divide(half).normalize();
         cut.setXYZW(k,q.x,flat ? q.z:q.y,flat ? q.y:q.z,thickness);
@@ -62,6 +66,9 @@ export function refine(mesh:T.Mesh<T.BufferGeometry,T.Material>) {
         q.z *= scale;
         n.copy(original[a]).multiplyScalar(w).addScaledVector(original[b],u).addScaledVector(original[c],v).normalize();
       }
+      const gap = q.distanceToSquared(chord);
+      deviation = Math.max(deviation,gap);
+      if (u===1 || v===1 || w===1) corner = Math.max(corner,gap);
       normals.setXYZ(k,n.x,n.y,n.z);
       positions.setXYZ(k,q.x,q.y,q.z);
       uv.setXY(k,src.attributes.uv.getX(a)*w+src.attributes.uv.getX(b)*u+src.attributes.uv.getX(c)*v,
@@ -80,6 +87,7 @@ export function refine(mesh:T.Mesh<T.BufferGeometry,T.Material>) {
     }
   }
   g.setIndex(indices);
+  g.userData.coarse = { indices:coarse, error:Math.sqrt(deviation)+Math.sqrt(corner) };
   g.setAttribute('position',positions);
   g.setAttribute('normal',normals);
   g.setAttribute('uv',uv);
