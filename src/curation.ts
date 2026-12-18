@@ -122,6 +122,14 @@
     books.rotation.y = 0;
     const stack = table.getObjectByName('grp_2817');
     stack.position.y = top - table.position.y;
+    if (HV.perf.studio) {
+      // 茶几中间的托盘底板厚 12 mm。书摞靠左，陶碗和蜡烛都落在盘内。
+      stack.position.x = -.36;
+      table.getObjectByName('grp_2825').position.y = stack.position.y;
+      table.getObjectByName('grp_2837').position.set(.075,stack.position.y+.012,.01);
+      table.getObjectByName('grp_2843').position.set(.195,stack.position.y+.012,-.024);
+      table.getObjectByName('lamp_bulb_2847').scale.set(.42,1,.42);
+    }
     for (const pile of [books, stack]) {
       let y = 0;
       for (const book of pile.children.slice().sort((a, b) => a.position.y - b.position.y)) {

@@ -16,11 +16,13 @@ import { cameraCulling } from './visibility';
     const uv2 = baked && new T.BufferAttribute(new Float32Array(count * 2), 2);
     const rooms = baked && new T.BufferAttribute(new Float32Array(count), 1);
     const transfer = baked && new T.BufferAttribute(new Uint8Array(count * 4), 4, true);
+    const cut = parts[0].geometry.attributes.cut && new T.BufferAttribute(new Float32Array(count*4),4);
     const indices = [];
     let start = 0;
     for (const mesh of parts) {
       const { attributes: a, index } = mesh.geometry;
       if (baked) transfer.array.set(a.sunTransfer.array, start*4);
+      if (cut) cut.array.set(a.cut.array, start*4);
       transform.multiplyMatrices(inverse, mesh.matrixWorld);
       normal.getNormalMatrix(transform);
       for (let i = 0; i < a.position.count; i++) {
@@ -46,6 +48,7 @@ import { cameraCulling } from './visibility';
     geo.setAttribute('position', positions);
     geo.setAttribute('normal', normals);
     geo.setAttribute('uv', uv);
+    if (cut) geo.setAttribute('cut',cut);
     if (baked) {
       geo.setAttribute('uv2', uv2);
       geo.setAttribute('roomLamp', rooms);

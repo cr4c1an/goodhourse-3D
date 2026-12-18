@@ -36,6 +36,38 @@ export function surfaceUV(o: T.Mesh) {
   }
 }
 
+// 茶几陶碗内保留原有植被节点和碗沿，按叶序展开多肉的三圈叶片。
+function rosette(mesh:T.Mesh) {
+  const geometry = new T.BufferGeometry(), positions = [], colors = [], indices = [];
+  const base = new T.Color(0x384729), tip = new T.Color(0xacc27e), c = new T.Color();
+  for (let i=0;i<27;i++) {
+    const f = i/26, angle = i*2.39996;
+    const dx = Math.cos(angle), dz = Math.sin(angle);
+    const start = positions.length/3;
+    for (let k=0;k<=5;k++) {
+      const t = k/5;
+      const radius = (.012+.036*f)*t;
+      const height = (.058-.041*f)*t+.006*t*t;
+      const width = (.006+.006*f)*Math.pow(Math.sin(t*Math.PI),.72);
+      for (const j of [-1,0,1]) {
+        positions.push(radius*dx+j*width*dz,height+Math.abs(j)*width*.26,radius*dz-j*width*dx);
+        c.copy(base).lerp(tip,t*(.83+.15*Math.sin(i*4)));
+        colors.push(c.r,c.g,c.b);
+      }
+      if (k===5) continue;
+      const a = start+3*k;
+      indices.push(a,a+3,a+1,a+1,a+3,a+4,a+1,a+4,a+2,a+2,a+4,a+5);
+    }
+  }
+  geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  mesh.scale.setScalar(1);
+  mesh.geometry = geometry;
+  mesh.material = new T.MeshStandardMaterial({name:'leaf_a_WEB',vertexColors:true,side:T.DoubleSide,roughness:.46});
+}
+
 // 近景室内叶片有卷边和中脉。沿用原有长宽、叶柄和材质批次。
 export function indoorLeaves(root: T.Group) {
   if (HV.quality.detail<2) return;
@@ -57,7 +89,11 @@ export function indoorLeaves(root: T.Group) {
   texture.generateMipmaps = texture.needsUpdate = true;
   const shapes = new Map<T.BufferGeometry,T.BufferGeometry>();
   root.traverse((o: T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>) => {
-    if (!o.isMesh || !/^leaf_[abc]_/.test(o.name) || o.name==='leaf_a_2841') return;
+    if (!o.isMesh || !/^leaf_[abc]_/.test(o.name)) return;
+    if (o.name==='leaf_a_2841') {
+      if (HV.perf.studio) rosette(o);
+      return;
+    }
     const src = o.geometry;
     if (!shapes.has(src)) {
       src.computeBoundingBox();
@@ -93,12 +129,13 @@ for (let f = 0; f < 6; f++) for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x
 }
 export function roundEdges(o: T.Mesh) {
   const g = o.geometry, src = g.attributes as Record<string,T.BufferAttribute>, name = (o.material as T.Material).name;
+  const book = HV.perf.studio && name.startsWith('book_');
   if (HV.quality.detail < 2 || src.position.count !== 24 || g.index?.count !== 36 ||
-      !/^(wood_(oak|smoked|walnut)|metal_(black|brass|steel)|frame_|fab_linen|ceramic_|screen_tv|stone_marble)/.test(name)) return;
+      !book && !/^(wood_(oak|smoked|walnut)|metal_(black|brass|steel)|frame_|fab_linen|ceramic_|screen_tv|stone_marble)/.test(name)) return;
   const world = new T.Vector3().setFromMatrixScale(o.matrixWorld);
   g.computeBoundingBox();
   const size = g.boundingBox.getSize(new T.Vector3()).multiply(world);
-  const radius = Math.min(name.startsWith('fab') ? .015 : name.startsWith('wood') ? .0055 : .003,
+  const radius = Math.min(book ? .0014 : name.startsWith('fab') ? .015 : name.startsWith('wood') ? .0055 : .003,
     Math.min(size.x,size.y,size.z)*.18);
   const p = new T.Vector3(), n = new T.Vector3(), du = new T.Vector3(), dv = new T.Vector3();
   const result = new T.BufferGeometry();

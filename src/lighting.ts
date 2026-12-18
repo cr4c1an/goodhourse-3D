@@ -1,5 +1,7 @@
 import { loadProbes, polish, setProbes } from './reflections';
 import { filterSun } from './sun-shadow';
+import { refine, seams } from './upholstery';
+import { bookUV, rugUV, printFinish, shadeCloth } from './prints';
 import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './finishes';
 
 /* 建筑和陈设共享静态漫反射传输图，室内动态灯和演练灯共用固定的实时灯池。 */
@@ -178,7 +180,7 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
     atlas.minFilter = T.LinearFilter;
     atlas.generateMipmaps = false;
     atlas.needsUpdate = true;
-    const materials = new Map(), grid = new Set(data.grid);
+    const materials = new Map(), fabric = new Map(), rugs = new Map(), grid = new Set(data.grid);
     house.root.traverse(o => {
       if (!o.isMesh) return;
       const name = o.userData.name;
@@ -204,10 +206,15 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
         o.material.userData.deck = true;
       }
       surfaceUV(o);
+      if (HV.perf.studio && o.material.name.startsWith('book_')) bookUV(o);
+      const padded = HV.perf.studio && refine(o);
       roundEdges(o);
-      if (!materials.has(o.material)) {
+      const rug = HV.perf.studio && rugUV(o);
+      const variants = padded ? fabric : rug ? rugs : materials;
+      if (!variants.has(o.material)) {
         const m = o.material.clone();
         finish(m);
+        if (HV.perf.studio) printFinish(m,rug);
         if (m.isMeshLambertMaterial) m.emissive.set(0);
         const matte = m.roughness >= .6 && m.metalness < .1;
         if (matte && m.isMeshPhysicalMaterial) m.clearcoat = m.sheen = 0;
@@ -215,15 +222,16 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
         m.onBeforeCompile = shader => {
           shade(shader);
           shadeFinish(shader,m);
+          if (padded) seams(shader);
           // 墙体、织物保留直射高光和织纹，粗糙表面无需再查室内环境镜面项。
           if (matte) shader.fragmentShader = shader.fragmentShader.replace(
             '#include <lights_fragment_end>', 'RE_IndirectDiffuse( irradiance, geometry, material, reflectedLight );');
         };
-        m.customProgramCacheKey = () => matte ? 'HV_Matte' : 'HV_Transport';
+        m.customProgramCacheKey = () => padded ? 'HV_Cushion' : matte ? 'HV_Matte' : 'HV_Transport';
         polish(m);
-        materials.set(o.material, m);
+        variants.set(o.material, m);
       }
-      o.material = materials.get(o.material);
+      o.material = variants.get(o.material);
       state.bound++;
     });
     if (state.bound !== Object.keys(data.uv).length) throw Error('光照图节点与住宅版本不一致');
@@ -308,6 +316,9 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
       const lamp = HV.house.lamps.reduce((a, b) =>
         a.world.distanceToSquared(center) < b.world.distanceToSquared(center) ? a : b);
       o.material = o.material.clone();
+      if (HV.perf.studio && o.material.name.startsWith('lamp_shade')) {
+        o.material.map = o.material.emissiveMap = shadeCloth();
+      }
       lamp.accents.push(o.material);
     });
     app.fire.light.visible = false;
