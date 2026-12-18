@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { equipment } from './equipment';
 import { mergeBufferGeometries as merge } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const bounds = (o: T.Object3D) => new T.Box3().setFromObject(o);
@@ -366,6 +367,7 @@ export function fitFixtures(house, site: T.Group) {
   const component = (id: string) => house.comps.find(c => c.obj.name.startsWith(id));
   const lawn = bounds(site.getObjectByName('SITE_lawn_right')).max.y;
   fireEquipment(component, find, lawn);
+  if (HV.perf.studio) equipment(component, find);
   yard(find, site, lawn);
   mounts(house, component, find);
   plumbing(find, component);

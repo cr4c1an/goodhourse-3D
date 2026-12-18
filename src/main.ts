@@ -37,7 +37,8 @@ export function start() {
   controls.target.set(1.6, 3.0, 0.1);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
-  controls.minDistance = 3;
+  // 对准小构件时允许贴近观察，3 m 的下限会把窄房间的镜头推到隔墙后面。
+  controls.minDistance = .35;
   controls.maxDistance = 60;
   controls.maxPolarAngle = Math.PI * 0.495;
   controls.autoRotateSpeed = 0.5;
