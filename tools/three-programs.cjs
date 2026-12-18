@@ -26,6 +26,11 @@ module.exports = function threePrograms() {
       return program;
     }
     ${query}`);
+  // r147 默认把深度、模板一起从 MSAA 附件复制出来。允许调用方仅更新颜色，
+  // 保留上一次的解析深度供相同机位复用。其他渲染目标维持原行为。
+  const resolve = 'if ( ignoreDepthValues === false ) {';
+  if (!src.includes(resolve)) throw Error('请核对 three r147 的多采样解析');
+  src = src.replace(resolve,'if ( ignoreDepthValues === false && renderTarget.resolveDepthBuffer !== false ) {');
   const file = path.join(ROOT,'build/three-r147.js');
   fs.mkdirSync(path.dirname(file),{recursive:true});
   fs.writeFileSync(file,src);

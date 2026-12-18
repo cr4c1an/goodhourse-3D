@@ -31,7 +31,7 @@
 
   const perf = HV.perf = {
     mode, studio: false, aa: '', configure, resize, frame, render, prepare, moving: false, scale: 1,
-    revision: 0, shadowPasses: 0, shadowSize: 0, depth: { value: null }, sunRadius: { value: new T.Vector2() }, invalidate, calls: 0, fps: 0, p95: 0
+    revision: 0, shadowPasses: 0, shadowSize: 0, depth: { value: null }, sunRadius: { value: new T.Vector2() }, invalidate, calls: 0, triangles: 0, fps: 0, p95: 0
   };
   let q, renderer, post, ratio = 0, lastMove = -1000;
   let pending = true, lastShadow = -1000, last = 0, elapsed = 0, frames = [];
@@ -139,6 +139,8 @@
         '绘制 ' + perf.calls + ' 次    阴影 ' + perf.shadowSize + '² · ' + perf.shadowPasses + ' 次',
         '动态灯 ' + HV.lighting.active + ' / ' + q.lights + '    烘焙 ' + HV.lighting.bound + ' 件',
         '树木 近 / 中 / 远    ' + (HV.treeCounts || []).join(' / '),
+        ...(perf.studio ? ['反射 ' + ['探针','镜面','池水','地板','窗玻璃'][HV.planar.type] +
+          ' · 累计更新 ' + HV.planar.count + ' 次'] : []),
         '按 P 或点击 FPS 收起'
       ].join('\n');
     }
@@ -297,15 +299,22 @@
     HV.inspector.slice(null);
   }
 
-  function render(scene, camera) {
-    if (post) renderer.setRenderTarget(post.target);
+  function render(scene, camera, reflected = 0) {
+    // r147 在每次 render 前清空计数。分别取出反射、主画面和屏幕四边形的绘制量。
+    const extra = reflected ? renderer.info.render.triangles : 0;
+    if (post) renderer.setRenderTarget(perf.studio ? post.begin(camera) : post.target);
     renderer.render(scene, camera);
-    perf.calls = renderer.info.render.calls;
-    if (perf.studio) perf.calls += post.finish(camera);
-    else if (post) {
+    perf.calls = reflected + renderer.info.render.calls;
+    perf.triangles = extra + renderer.info.render.triangles;
+    if (perf.studio) {
+      const passes = post.finish(camera);
+      perf.calls += passes;
+      perf.triangles += 2*passes;
+    } else if (post) {
       renderer.setRenderTarget(null);
       renderer.render(post.scene, post.camera);
       perf.calls++;
+      perf.triangles += 2;
     }
   }
 

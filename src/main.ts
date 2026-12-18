@@ -301,8 +301,7 @@ export function start() {
     const reflected = HV.planar ? HV.planar.update(camera) : 0;
     HV.updateTrees(camera);
     HV.batches.culling.update(camera);
-    HV.perf.render(scene, camera);
-    HV.perf.calls += reflected;
+    HV.perf.render(scene, camera, reflected);
     HV.batches.culling.restore();
     if (pendingMove) updateHover(pendingMove);
 

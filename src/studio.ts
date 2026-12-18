@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-// 主场景只画一次。直接读多采样解析后的深度，保持剖面用的模板附件。
+// 主场景只画一次，直接读多采样解析后的深度。剖切时才启用模板附件。
 const vertexShader = `
   varying vec2 p;
   void main() {
@@ -162,14 +162,15 @@ const resolve = depth + `
 
 export function createStudio(renderer: T.WebGLRenderer) {
   const gl = renderer.getContext() as WebGL2RenderingContext;
-  if (!renderer.capabilities.isWebGL2 || !gl.getExtension('EXT_color_buffer_float') ||
+  if (!renderer.capabilities.isWebGL2 || renderer.capabilities.maxTextureSize<5120 ||
+      !gl.getExtension('EXT_color_buffer_float') ||
       !gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES).includes(4)) return;
 
   const depthImage = new T.DepthTexture(1,1,T.UnsignedInt248Type);
   depthImage.format = T.DepthStencilFormat;
-  const target = new T.WebGLRenderTarget(1,1,{
+  const target = Object.assign(new T.WebGLRenderTarget(1,1,{
     depthTexture:depthImage, stencilBuffer:true, samples:4, type:T.HalfFloatType
-  });
+  }), {resolveDepthBuffer:true});
   const color = () => new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType, depthBuffer:false});
   const samples = () => new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false,
     magFilter:T.NearestFilter, minFilter:T.NearestFilter});
@@ -197,7 +198,10 @@ export function createStudio(renderer: T.WebGLRenderer) {
   const final = pass(resolve,{image:target.texture,depthImage,pixel,halfPixel,lens,halo:halo.texture,
     visibility:visibility.texture,sunTint:null,toneMappingExposure:1,diagnostic:false},null);
 
+  let revision = -1, shadow = -1, refreshed = -1;
+  const pose = new T.Matrix4(), projection = new T.Matrix4();
   function resize(w: number,h: number) {
+    revision = -1;
     target.setSize(w,h);
     for (const t of [field,visibility]) t.setSize(Math.ceil(w/2),Math.ceil(h/2));
     for (const t of [small,halo]) t.setSize(Math.ceil(w/4),Math.ceil(h/4));
@@ -206,6 +210,30 @@ export function createStudio(renderer: T.WebGLRenderer) {
     halfPixel.set(1/field.width,1/field.height);
     first.copy(pixel);
     second.set(1/small.width,1/small.height);
+  }
+
+  // 镜头、几何和太阳深度都不变时，保留上次的遮挡与光束。待机人物的细微
+  // 姿态变化最多滞后 100 ms，行走、推门或移动镜头当帧就重算。
+  function begin(view:T.PerspectiveCamera) {
+    const cut = renderer.localClippingEnabled;
+    if (cut !== target.stencilBuffer) {
+      target.dispose();
+      target.stencilBuffer = cut;
+      depthImage.format = cut ? T.DepthStencilFormat : T.DepthFormat;
+      depthImage.type = cut ? T.UnsignedInt248Type : T.UnsignedIntType;
+      revision = -1;
+    }
+    const now = performance.now(), perf = HV.perf;
+    target.resolveDepthBuffer = revision!==perf.revision || shadow!==perf.shadowPasses ||
+      !pose.equals(view.matrixWorld) || !projection.equals(view.projectionMatrix) || now-refreshed>=100;
+    if (target.resolveDepthBuffer) {
+      pose.copy(view.matrixWorld);
+      projection.copy(view.projectionMatrix);
+      revision = perf.revision;
+      shadow = perf.shadowPasses;
+      refreshed = now;
+    }
+    return target;
   }
 
   function finish(view: T.PerspectiveCamera) {
@@ -224,12 +252,13 @@ export function createStudio(renderer: T.WebGLRenderer) {
     final.sunTint.value = sun.color;
     final.diagnostic.value = diagnostic;
     final.toneMappingExposure.value = bright.gain.value = renderer.toneMappingExposure;
-    for (const {scene,output} of passes) {
-      if (diagnostic && output) continue;
-      renderer.setRenderTarget(output);
-      renderer.render(scene,camera);
+    if (diagnostic) revision = -1;
+    const firstPass = diagnostic ? passes.length-1 : target.resolveDepthBuffer ? 0 : 2;
+    for (let i=firstPass;i<passes.length;i++) {
+      renderer.setRenderTarget(passes[i].output);
+      renderer.render(passes[i].scene,camera);
     }
-    return diagnostic ? 1 : passes.length;
+    return passes.length-firstPass;
   }
-  return {target,resize,finish};
+  return {target,resize,begin,finish};
 }
