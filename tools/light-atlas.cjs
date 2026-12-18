@@ -164,9 +164,13 @@ function prepare(size) {
     fixed.reduce((n,m) => n+m.coords.length-m.pts.length/3,0), '接缝顶点');
 }
 
-function pack(samples,passes) {
+function pack() {
   const { size,density,charts,mapping } = JSON.parse(fs.readFileSync(out('atlas.json')));
+  const run = JSON.parse(fs.readFileSync(out('bake.json')));
+  if (run.size !== size) throw Error('请使用同一次展开和烘焙的文件');
   const lookup = fs.readFileSync(out('charts.bin'));
+  const incoming = run.backend === 'OptiX + CUDA' && fs.readFileSync(out('directions.bin'));
+  const directions = incoming ? {} : undefined;
   const png = fs.readFileSync(out('light.png'));
   const sun = fs.readFileSync(out('bounce.png'));
   const chroma = fs.readFileSync(out('chroma.png'));
@@ -174,7 +178,7 @@ function pack(samples,passes) {
     if (img.readUInt32BE(16)!==size || img.readUInt32BE(20)!==size) throw Error('图集尺寸与坐标不匹配');
   }
   const data = {
-    size,density,samples,passes, bytes:fs.statSync(path.join(ROOT,house)).size,
+    ...run,density, bytes:fs.statSync(path.join(ROOT,house)).size,
     lamps:require(path.join(ROOT,meta)).lamps.map(l => l.room), shell:[], grid:[], uv:{}, seams:{}
   };
   let sample = charts;
@@ -183,22 +187,25 @@ function pack(samples,passes) {
     if (m.grid) data.grid.push(name);
     if (m.seams.length) data.seams[name] = Buffer.from(new Uint16Array(m.seams).buffer).toString('base64');
     const words = Buffer.alloc(m.uv.length*10);
+    const dir = incoming && Buffer.alloc(m.uv.length*4);
     m.uv.forEach((p,i) => {
       if (!p) return;
       words.writeUInt16LE(Math.round((p[0]+.5)/size*65535),i*10);
       words.writeUInt16LE(Math.round((1-(p[1]+.5)/size)*65535),i*10+2);
-      const start = (m.grid ? sample++ : p[2])*6;
-      lookup.copy(words,i*10+4,start,start+6);
+      const id = m.grid ? sample++ : p[2];
+      lookup.copy(words,i*10+4,id*6,id*6+6);
+      if (dir) incoming.copy(dir,i*4,id*4,id*4+4);
     });
     data.uv[name] = words.toString('base64');
+    if (dir) directions[name] = dir.toString('base64');
   }
-  if (sample*6 !== lookup.length) throw Error('光照数据与顶点数不匹配');
+  if (sample*6 !== lookup.length || (incoming && sample*4 !== incoming.length)) throw Error('光照数据与顶点数不匹配');
   data.image = 'data:image/png;base64,'+png.toString('base64');
   fs.writeFileSync(path.join(ROOT,'models/lightmap.js'),'window.HVLightmap = '+JSON.stringify(data)+';\n');
-  const extra = {sun:'data:image/png;base64,'+sun.toString('base64'),chroma:'data:image/png;base64,'+chroma.toString('base64')};
+  const extra = {directions,sun:'data:image/png;base64,'+sun.toString('base64'),chroma:'data:image/png;base64,'+chroma.toString('base64')};
   fs.writeFileSync(path.join(ROOT,'models/bounce.js'),'window.HVBounce = '+JSON.stringify(extra)+';\n');
-  console.log('models/lightmap.js',size,'px',samples,'samples',Object.keys(mapping).length,'个表面');
+  console.log('models/lightmap.js',size,'px',run.backend,run.samples,'samples',run.passes,'次反弹',Object.keys(mapping).length,'个表面');
 }
 
-if (process.argv[2]==='pack') pack(Number(process.argv[3]) || 768,Number(process.argv[4]) || 5);
+if (process.argv[2]==='pack') pack();
 else prepare(Number(process.argv[2]) || 4096);

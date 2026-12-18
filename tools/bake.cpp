@@ -7,50 +7,16 @@
 #include <fstream>
 #include <memory>
 #include <random>
+#include <string>
 #include <vector>
 #include <omp.h>
 using namespace std;
 
-constexpr int circuits = 13;
-constexpr float tau = 6.28318530718f;
-struct V {
-    float x,y,z;
-    float operator[](int d) const { return d==0 ? x : d==1 ? y : z; }
-    V operator+(V b) const { return {x+b.x,y+b.y,z+b.z}; }
-    V operator-(V b) const { return {x-b.x,y-b.y,z-b.z}; }
-    V operator*(V b) const { return {x*b.x,y*b.y,z*b.z}; }
-    V operator*(float s) const { return {x*s,y*s,z*s}; }
-};
-float dot(V a, V b) { return a.x*b.x+a.y*b.y+a.z*b.z; }
-V cross(V a, V b) { return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x}; }
-V unit(V v) { return v * (1.f/sqrtf(max(1e-25f,dot(v,v)))); }
-V tangent(V n) { return unit(abs(n.x)>.75f ? V{n.y,-n.x,0} : V{0,n.z,-n.y}); }
-V lo(V a,V b) { return {min(a.x,b.x),min(a.y,b.y),min(a.z,b.z)}; }
-V hi(V a,V b) { return {max(a.x,b.x),max(a.y,b.y),max(a.z,b.z)}; }
-float clamp01(float x) { return clamp(x,0.f,1.f); }
-float luma(V v) { return dot(v,{.22f,.7f,.08f}); }
+#include "transport.h"
+#ifdef HV_OPTIX
+#include "optix/solver.h"
+#endif
 
-struct Vertex { V p,n; float u,v; };
-struct Tri {
-    Vertex a,b,c;
-    V diffuse;
-    float chart;
-};
-struct Light { V p; float watts,radius,room,type; };
-struct Box {
-    V a{1e20f,1e20f,1e20f},b{-1e20f,-1e20f,-1e20f};
-    void grow(Box m) { a=lo(a,m.a); b=hi(b,m.b); }
-    void grow(V p) { a=lo(a,p); b=hi(b,p); }
-    float area() const { V d=b-a; return d.x*d.y+d.y*d.z+d.z*d.x; }
-    bool touches(V p, V inv, float far) const {
-        V s=(a-p)*inv,t=(b-p)*inv;
-        V f=hi(s,t),n=lo(s,t);
-        return max(max(n.x,n.y),max(n.z,0.f)) <= min(min(f.x,f.y),min(f.z,far));
-    }
-};
-struct Shape { V p,ab,ac; int id; };
-struct Node { Box box; int from=0,count=0,left=0,right=0,axis=0; };
-struct Hit { float t,u=0,v=0; int id=-1; };
 vector<Tri> triangles;
 vector<Shape> shapes;
 vector<Node> nodes;
@@ -108,55 +74,10 @@ int build(int from,int end) {
 }
 template<bool shadow>
 Hit trace(V p,V dir,float limit) {
-    Hit h{limit};
-    V inv={1.f/dir.x,1.f/dir.y,1.f/dir.z};
-    int stack[80]={0},size=1;
-    while (size) {
-        const Node &node=nodes[stack[--size]];
-        if (!node.box.touches(p,inv,h.t)) continue;
-        if (!node.count) {
-            bool rev=dir[node.axis]<0;
-            stack[size++]=rev?node.left:node.right;
-            stack[size++]=rev?node.right:node.left;
-            continue;
-        }
-        for (int i=node.from;i<node.from+node.count;i++) {
-            const Shape &s=shapes[i];
-            V a=cross(dir,s.ac);
-            float det=dot(s.ab,a);
-            if (abs(det)<1e-10f) continue;
-            V b=p-s.p;
-            float u=dot(b,a)/det;
-            if (u<0 || u>1) continue;
-            V c=cross(b,s.ab);
-            float v=dot(dir,c)/det;
-            if (v<0 || u+v>1) continue;
-            float t=dot(s.ac,c)/det;
-            if (t<.0002f || t>=h.t) continue;
-            h={t,u,v,s.id};
-            if (shadow) return h;
-        }
-    }
-    return h;
+    return traceScene<shadow>(p,dir,limit,nodes.data(),shapes.data());
 }
 
-struct Sample {
-    V p,n,ng;
-    int id;
-    float phase;
-};
-struct Irradiance {
-    // 能量按方向和回路独立求解，另用两组 RGB 追踪自然光和室内灯的反射色。
-    V sky{}, solar{}, artificial{};
-    float lamp[circuits]={},sun[4]={};
-    void add(const Irradiance &b,float s) {
-        sky=sky+b.sky*s;
-        solar=solar+b.solar*s;
-        artificial=artificial+b.artificial*s;
-        for (int i=0;i<4;i++) sun[i]+=b.sun[i]*s;
-        for (int i=0;i<circuits;i++) lamp[i]+=b.lamp[i]*s;
-    }
-};
+vector<Direction> directions;
 vector<Sample> samples;
 vector<int> texels;
 vector<int> grid;
@@ -214,10 +135,7 @@ void rasterize() {
     }
 }
 int lookup(Hit h,V dir) {
-    const Tri &t=triangles[h.id];
-    int x=int(t.a.u+(t.b.u-t.a.u)*h.u+(t.c.u-t.a.u)*h.v+.5f);
-    int y=int(t.a.v+(t.b.v-t.a.v)*h.u+(t.c.v-t.a.v)*h.v+.5f);
-    int s=grid[y*width+x];
+    int s=grid[targetTexel(triangles[h.id],h,width)];
     return s>=0 && dot(samples[s].ng,dir)<0 ? s : -1;
 }
 
@@ -225,20 +143,9 @@ const V sun[4]={unit({.88f,.45f,.28f}),unit({0,.58f,.82f}),unit({-.88f,.45f,.28f
 
 // 平方反比衰减的面光源。将遮挡测试分摊到灯面，得到距离相关的半影。
 void direct(const Sample &s,Irradiance &e,const vector<V> &disk) {
-    const float co=cosf(s.phase),si=sinf(s.phase);
     for (const auto &l:lights) {
-        V d=l.p-s.p;
-        float r2=dot(d,d);
-        float range=l.type==1 ? 12.f : 49.f;
-        if (r2>range || dot(d,s.n)<=0 || dot(d,s.ng)<0) continue;
-        float r=sqrtf(r2);
-        V axis=d*(1/r);
-        float cone=l.type==1 ? 1.f : (.075f+.925f*clamp01(axis.y*1.9f+.14f));
-        float fade=1-r2/range;
-        float value=l.watts*cone*dot(s.n,axis)*fade*fade/(r2+.13f);
-        if (value<.00075f) continue;
-        V x=tangent(axis),y=cross(axis,x);
-        V a=(x*co+y*si)*l.radius,b=(y*co-x*si)*l.radius;
+        auto [d,a,b,value]=emitter(s,l);
+        if (!value) continue;
         int lit=0;
         for (auto v:disk) {
             V wi=d+a*v.x+b*v.y;
@@ -272,7 +179,7 @@ vector<Irradiance> solve(int passes) {
     int count=samples.size();
     ao.resize(count);
     vector<Irradiance> base(count);
-    auto dome=fibonacci(rays),disk=fibonacci(clamp(rays/5,4,64));
+    auto dome=fibonacci(rays),disk=fibonacci(clamp(rays/5,4,192));
     // 每个半球样本保留一次命中，下几次漫反射重用传输关系，无需再遍历 BVH。
     unique_ptr<int[]> links(new int[size_t(count)*rays]);
     #pragma omp parallel for schedule(dynamic,512)
@@ -295,11 +202,8 @@ vector<Irradiance> solve(int passes) {
             open+=t*(2-t);
             if (h.id>=0) {
                 dest[k]=lookup(h,d);
-            } else if (d.y>0) {
-                e.sky=e.sky+V{.83f,.94f,1.1f}*(.63f+.48f*d.y);
             } else {
-                // 离开住宅后由庭院地表反射的光。
-                e.sky=e.sky+V{.26f,.245f,.18f};
+                e.sky=e.sky+environment(d.y);
             }
         }
         e.sky=e.sky*(1.f/rays);
@@ -310,13 +214,7 @@ vector<Irradiance> solve(int passes) {
     for (int pass=0;pass<passes;pass++) {
         #pragma omp parallel for schedule(static)
         for (int i=0;i<count;i++) {
-            V rho=triangles[samples[i].id].diffuse;
-            result[i].sky=result[i].sky*rho;
-            result[i].solar=result[i].solar*rho;
-            result[i].artificial=result[i].artificial*rho;
-            float reflectance=luma(rho);
-            for (auto &k:result[i].lamp) k*=reflectance;
-            for (auto &k:result[i].sun) k*=reflectance;
+            scatter(result[i],triangles[samples[i].id].diffuse);
         }
         #pragma omp parallel for schedule(static)
         for (int i=0;i<count;i++) {
@@ -340,18 +238,39 @@ vector<Irradiance> solve(int passes) {
 
 using Pixel=array<unsigned char,4>;
 unsigned char quant(float x) { return static_cast<unsigned char>(255.f*clamp01(x)+.5f); }
+// 两个世界空间的入射方向各用两个字节。超精细档的四向太阳能量已在图集里。
+array<unsigned char,2> oct(V v) {
+    float n=abs(v.x)+abs(v.y)+abs(v.z);
+    if (n<1e-8f) return {128,128};
+    v=v*(1.f/n);
+    float x=v.x,z=v.z;
+    if (v.y<0) {
+        x=copysignf(1-abs(v.z),v.x);
+        z=copysignf(1-abs(v.x),v.z);
+    }
+    return {quant(.5f+.5f*x),quant(.5f+.5f*z)};
+}
 void encode(const vector<Irradiance> &result) {
     vector<Irradiance> sums(charts);
-    for (int i=0;i<int(samples.size());i++) sums[chart(i)].add(result[i],1);
+    vector<Direction> dominant(charts);
+    for (int i=0;i<int(samples.size());i++) {
+        sums[chart(i)].add(result[i],1);
+        if (!directions.empty()) dominant[chart(i)].add(directions[i],1);
+    }
+    ofstream incident("directions.bin",ios::binary);
     ofstream attrib("charts.bin",ios::binary);
     vector<array<int,2>> rooms(charts);
-    auto write=[&](int id,const Irradiance &e) {
+    auto write=[&](int id,const Irradiance &e,const Direction &d) {
         auto [a,b]=rooms[id];
         float energy=max(.001f,luma(e.sky));
         auto tint=[&](float c) { return clamp(int(roundf(8+(c/energy-1)*10)),0,15); };
         unsigned short packed=a+(b<<4)+(tint(e.sky.x)<<8)+(tint(e.sky.z)<<12);
         attrib.write(reinterpret_cast<const char*>(&packed),2);
         for (auto v:e.sun) attrib.put(quant(sqrtf(max(0.f,.5f*v/energy))));
+        if (!directions.empty()) for (auto v:{d.day,d.lamp}) {
+            auto packed=oct(v);
+            incident.write(reinterpret_cast<const char*>(packed.data()),2);
+        }
     };
     for (int i=0;i<charts;i++) {
         auto &e=sums[i];
@@ -359,22 +278,27 @@ void encode(const vector<Irradiance> &result) {
         e.lamp[a]=-1;
         int b=max_element(e.lamp,e.lamp+circuits)-e.lamp;
         rooms[i]={a,b};
-        write(i,e);
+        write(i,e,dominant[i]);
     }
     // 墙面和楼板按顶点平滑颜色与四个方向的反弹光。仅对同一图块内的样本积分。
     for (const auto &p:corners) {
         int id=p.chart;
         Irradiance local{};
+        Direction incoming{};
         for (int y=max(0,int(p.v)-10);y<=min(width-1,int(p.v)+10);y++)
         for (int x=max(0,int(p.u)-10);x<=min(width-1,int(p.u)+10);x++) {
             int j=grid[y*width+x];
             if (j<0 || chart(j)!=id) continue;
             float dx=x-p.u,dy=y-p.v;
-            local.add(result[j],1.f/(1+(.04f*(dx*dx+dy*dy))));
+            float weight=1.f/(1+(.04f*(dx*dx+dy*dy)));
+            local.add(result[j],weight);
+            if (!directions.empty()) incoming.add(directions[j],weight);
         }
-        write(id,local);
+        write(id,local,incoming);
     }
 
+    // 增加射线数后缩小同一图块内的滤波半径，避免把细腿、门缝和弱阴影一同抹平。
+    const float kernel=rays>=2048 ? .54f : .26f;
     vector<Pixel> pixels(width*width,{0,0,0,255});
     vector<Pixel> bounce(width*width,{0,0,0,255});
     vector<Pixel> chroma(width*width,{128,128,128,128});
@@ -392,7 +316,7 @@ void encode(const vector<Irradiance> &result) {
             int j=grid[z];
             if (j<0 || chart(j)!=id) continue;
             float d=ao[j]-ao[i],radius=float(dx*dx+dy*dy);
-            float w=expf(-radius*.26f-14*d*d);
+            float w=expf(-radius*kernel-22*d*d);
             const auto &e=result[j];
             sky+=w*luma(e.sky);
             ambient=ambient+(e.sky+e.solar)*w;
@@ -452,6 +376,7 @@ int main(int argc,char **argv) {
     while (f.read(reinterpret_cast<char*>(&p),sizeof(p))) corners.push_back(p);
     rays=argc>1 ? atoi(argv[1]) : 768;
     int passes=argc>2 ? atoi(argv[2]) : 5;
+    if (rays<1 || rays>65536 || passes<0) return 2;
     for (int i=0;i<int(triangles.size());i++) {
         auto &t=triangles[i];
         shapes.push_back({t.a.p,t.b.p-t.a.p,t.c.p-t.a.p,i});
@@ -461,6 +386,52 @@ int main(int argc,char **argv) {
     rasterize();
     printf("%d px, %zu samples, %d rays, %d passes, %d threads\n",width,samples.size(),rays,passes,omp_get_max_threads());
     report("atlas",start);
-    encode(solve(passes));
+    vector<int> budget(passes+1,rays);
+    vector<Irradiance> result;
+#ifdef HV_OPTIX
+    bool check=argc>3 && string(argv[3])=="--check";
+    if (check && (samples.size()>1500000 || rays>256)) {
+        fprintf(stderr,"Use the 1280 px validation scene with up to 256 rays.\n");
+        return 2;
+    }
+    if (!check) {
+        // 只传播上一轮的新增能量，后几轮可降低采样数，不会把首轮精度一并降低。
+        for (int i=2;i<=passes;i++) budget[i]=max(min(rays,256),budget[i-1]/2);
+    }
+    result=solveGpu(budget,sun);
+    if (check) {
+        auto gpuAO=ao;
+        auto expected=solve(passes);
+        double diff=0,amount=0,occ=0;
+        float peak=0;
+        auto sum=[&](float got,float ref) {
+            double error=abs(got-ref);
+            diff+=error; amount+=abs(ref);
+            peak=max(peak,float(error));
+        };
+        auto rgb=[&](V a,V b){sum(a.x,b.x);sum(a.y,b.y);sum(a.z,b.z);};
+        for (size_t i=0;i<result.size();i++) {
+            const auto &a=result[i],&b=expected[i];
+            occ+=abs(gpuAO[i]-ao[i]);
+            rgb(a.sky,b.sky); rgb(a.solar,b.solar); rgb(a.artificial,b.artificial);
+            for (int j=0;j<4;j++) sum(a.sun[j],b.sun[j]);
+            for (int j=0;j<circuits;j++) sum(a.lamp[j],b.lamp[j]);
+        }
+        occ/=ao.size();
+        printf("AO mean absolute %.9g, transport relative L1 %.9g, max absolute %.9g\n",occ,diff/amount,peak);
+        if (!(amount>0 && diff/amount<.001 && occ<.0001)) return 3;
+        ao.swap(gpuAO);
+    }
+#else
+    result=solve(passes);
+#endif
+    encode(result);
+    ofstream log("bake.json");
+    log<<"{\"backend\":\""<<(directions.empty() ? "CPU" : "OptiX + CUDA")
+       <<"\",\"size\":"<<width<<",\"texels\":"<<samples.size()<<",\"triangles\":"<<triangles.size()
+       <<",\"lights\":"<<lights.size()<<",\"samples\":"<<rays<<",\"disk\":"<<clamp(rays/5,4,192)
+       <<",\"passes\":"<<passes<<",\"budget\":[";
+    for (int i=0;i<=passes;i++) log<<(i?",":"")<<budget[i];
+    log<<"]}\n";
     report("finish",start);
 }

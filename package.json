@@ -18,7 +18,8 @@
     "bench:studio": "node tools/build-dist.js && node tools/bench-studio.cjs",
     "bench:demo": "node tools/bundle.js && node tools/bench.js high --demo",
     "bake:prepare": "node tools/export-shell.cjs && node tools/light-atlas.cjs",
-    "bake:pack": "node tools/light-atlas.cjs pack 768 5",
+    "bake:prepare:rtx": "node tools/export-shell.cjs && node tools/light-atlas.cjs 6144",
+    "bake:pack": "node tools/light-atlas.cjs pack",
     "bake:probes": "node tools/bake-probes.cjs",
     "capture:live": "node tools/capture-live.cjs"
   },

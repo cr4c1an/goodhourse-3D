@@ -1,4 +1,4 @@
-"""将 CPU 烘焙器输出的四个数据通道无损封装为 PNG。"""
+"""将烘焙器输出的四个数据通道无损封装为 PNG。"""
 from pathlib import Path
 from math import isqrt
 from PIL import Image
