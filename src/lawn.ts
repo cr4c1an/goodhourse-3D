@@ -2,7 +2,7 @@ import * as T from 'three';
 
 // 小于指甲的叶片只查一次太阳深度，亮度由向阳面、叶尖透光和根部遮挡决定。
 // 草叶与绿篱外层共用这套光照，都不进入太阳投影通道。
-function greenery(grass:boolean) {
+export function greenery(kind:'grass'|'hedge'|'sedge') {
   const {sun,skyUniforms:sky} = HV.app;
   return new T.ShaderMaterial({
     side:T.DoubleSide, vertexColors:true,
@@ -17,7 +17,7 @@ function greenery(grass:boolean) {
       varying float wrap;
       void main(){
         vec3 local = position;
-        ${grass ? '' : `
+        ${kind!=='hedge' ? '' : `
           // 同一组索引里按空间交错排叶片，较远的叶片先缩入灌木再从提交范围中移除。
           float leaf = float(gl_VertexID / 5);
           float limit = leaf<56. ? 26. : leaf<132. ? 14. : 7.5;
@@ -30,11 +30,13 @@ function greenery(grass:boolean) {
         #ifdef USE_INSTANCING_COLOR
           blade *= instanceColor;
         #endif
-        ${grass ? `
+        ${kind==='grass' ? `
           float height = instanceMatrix[1].y;
           world.y -= position.y*height*smoothstep(3.6,7.4,length(view));
           blade *= .49+height*.55;
           wrap = max(.08,sunDir.y)*1.35+.08;
+        ` : kind==='sedge' ? `
+          wrap = .49+.38*sunDir.y+.23*sin(3.9*float(gl_VertexID / 10));
         ` : `
           vec3 outward = normalize(mat3(instanceMatrix)*position+vec3(0.,.22,0.));
           wrap = .22+max(0.,dot(outward,sunDir))*.97;
@@ -89,7 +91,7 @@ function planted(x:number,z:number) {
 }
 
 export function lawn(scene:T.Scene,random:()=>number) {
-  const shape = blades(random), material = greenery(true);
+  const shape = blades(random), material = greenery('grass');
   const tiles:T.InstancedMesh[] = [];
   const matrix = new T.Matrix4();
   // 每块共用同一丛草的 30 个顶点，位置、大小和朝向独立。
@@ -126,38 +128,47 @@ export function lawn(scene:T.Scene,random:()=>number) {
   };
 }
 
-// 观赏草随叶长下垂，穗子沿茎延伸。全院复用一丛的顶点。
+// 草叶由根部向外弯曲，穗轴和双排小穗都附着在同一条茎上。
 export function sedge() {
   const xyz = [], rgb = [], indices = [];
-  for (let i=0;i<17;i++) {
-    const a = i*2.4, dx = Math.sin(a), dz = Math.cos(a), start = xyz.length/3;
-    const reach = .16+.62*i/16, h = 1.-.56*reach;
-    for (let k=0;k<=3;k++) {
-      const t = k/3, x = .07+reach*t*t;
-      const w = .027*(1.-.93*t*t);
-      for (const side of [-1,1]) {
-        xyz.push(x*dx+w*dz*side,h*t*(1.+reach*(1.-t)),x*dz-w*dx*side);
-        rgb.push(.27+.79*t,.34+.67*t,.21+.39*t);
-      }
-      const j = start+k*2;
-      if (k<3) indices.push(j,j+1,j+2,j+1,j+3,j+2);
+  for (let i=0;i<22;i++) {
+    const a = i*2.4, dx = Math.sin(a), dz = Math.cos(a);
+    const reach = .12+.031*i, h = 1.03-.56*reach;
+    function vertex(x:number,y:number,w:number,r:number,g:number,b:number) {
+      xyz.push(x*dx+w*dz,y,x*dz-w*dx);
+      rgb.push(r,g,b);
     }
-    if (i<5) {
-      const j = xyz.length/3;
-      for (const [length,y,w] of [[0,-.04,0],[.05,.055,-.042],[.05,.055,.042],[.14,.22,0]]) {
-        const x = .07+reach+length;
-        xyz.push(x*dx+w*dz,h+y,x*dz-w*dx);
-        rgb.push(1.18+y,.86+.75*y,.52+y);
-      }
-      indices.push(j,j+1,j+2,j+1,j+3,j+2);
+    const spike = i<5, start = xyz.length/3;
+    for (let k=0;k<=4;k++) {
+      const t = k*.25, x = .042+reach*t*t;
+      const y = h*t+reach*t*(1.-t)*.98;
+      const w = spike ? .007-.003*t : (.015+.009*Math.sin(13*a))*(1.-.96*t*t);
+      vertex(x,y,-w,.19+.39*t,.24+.48*t,.13+.21*t);
+      vertex(x,y,w,.25+.56*t,.31+.62*t,.16+.39*t);
+      const j = start+k*2;
+      if (k<4) indices.push(j,j+1,j+2,j+1,j+3,j+2);
+    }
+    if (!spike) continue;
+    const root = .042+reach;
+    const j = xyz.length/3;
+    for (const t of [0,1]) for (const side of [-1,1])
+      vertex(root+.09*t,h+.235*t,side*.005,.97,.79,.48);
+    indices.push(j,j+1,j+2,j+1,j+3,j+2);
+    for (let k=0;k<13;k++) {
+      const t = k/13, phi = k*2.4;
+      const x = root+.09*t, y = h+.235*t;
+      const offset = .028*(1.-t*.7), u = offset*Math.sin(phi), v = offset*Math.cos(phi);
+      const m = xyz.length/3;
+      vertex(x,y,0,.76,.57,.32);
+      for (const s of [-1,1]) vertex(x+.014+u,y+.034,v+s*.01,1.16,.9,.57);
+      vertex(x+.029+1.55*u,y+.076,1.4*v,1.38,1.22,.87);
+      indices.push(m,m+1,m+2,m+1,m+3,m+2);
     }
   }
   const shape = new T.BufferGeometry();
   shape.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
   shape.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
-  shape.setIndex(indices);
-  shape.computeVertexNormals();
-  return shape;
+  return shape.setIndex(indices);
 }
 
 // 叶片根部埋入原有灌木体积。保留底层承接阴影，细叶沿灌木表面向上展开。
@@ -181,7 +192,7 @@ export function hedgeLeaves(base:T.InstancedMesh,random:()=>number) {
   geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
   geometry.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
   geometry.setIndex(indices);
-  const foliage = new T.InstancedMesh(geometry,greenery(false),base.count);
+  const foliage = new T.InstancedMesh(geometry,greenery('hedge'),base.count);
   foliage.instanceMatrix = base.instanceMatrix;
   foliage.instanceColor = base.instanceColor;
   foliage.name = 'HedgeTips';

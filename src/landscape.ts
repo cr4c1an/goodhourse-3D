@@ -1,7 +1,7 @@
 /* 场地以米为单位。保留原地坪拓扑，避免破坏雨水池剖切。 */
 import * as T from 'three';
 import { filterSun } from './sun-shadow';
-import { lawn, hedgeLeaves, sedge } from './lawn';
+import { lawn, hedgeLeaves, sedge, greenery } from './lawn';
 import { woodland as forestBelt } from './woodland';
 
 const tau = Math.PI * 2;
@@ -354,13 +354,9 @@ function borders(scene: T.Scene, contact: Contact[], leaves: T.Texture) {
   grass.setAttribute('position', new T.Float32BufferAttribute(tips, 3));
   grass.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
   grass.computeVertexNormals();
-  const reed = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+  const reed = HV.perf.studio ? greenery('sedge') : new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
   const tufts = new T.InstancedMesh(HV.perf.studio ? sedge() : grass, reed, 420);
   tufts.name = 'Sedge';
-  if (HV.perf.studio) {
-    tufts.receiveShadow = true;
-    reed.onBeforeCompile = filterSun;
-  }
   shrubs.count = sprays.count = tufts.count = 0;
   const tint = new T.Color();
   function add(mesh: T.InstancedMesh, color: T.Color) {
@@ -368,7 +364,7 @@ function borders(scene: T.Scene, contact: Contact[], leaves: T.Texture) {
     mesh.setMatrixAt(mesh.count, o.matrix);
     mesh.setColorAt(mesh.count++, color);
   }
-  function bed(x: number, z: number, endX: number, endZ: number, size: number, ground = -.5) {
+  function bed(x: number, z: number, endX: number, endZ: number, size: number, ground = -.5, soilX?: [number,number]) {
     const length = Math.hypot(endX - x, endZ - z);
     const n = Math.ceil(length / (size * 1.38));
     for (let j = 0; j <= n; j++) {
@@ -398,6 +394,10 @@ function borders(scene: T.Scene, contact: Contact[], leaves: T.Texture) {
       for (let i = 0; i < 2; i++) {
         const a = tau * r();
         o.position.set(px + (w + .05) * Math.sin(a), ground, pz + (w + .05) * Math.cos(a));
+        if (HV.perf.studio && soilX) {
+          const [left,right] = soilX;
+          o.position.x = (left+right)*.5 + Math.min(w+.05,(right-left)*.5)*Math.sin(a);
+        }
         o.rotation.set(0, a, 0);
         o.scale.setScalar(.26 + .23 * r());
         add(tufts, tint.setHex(i ? 0xb9ae65 : 0x89a065));
@@ -406,13 +406,14 @@ function borders(scene: T.Scene, contact: Contact[], leaves: T.Texture) {
   }
   bed(-13.5, -7.1, 12.9, -7.1, .68);
   bed(13.15, -6, 13.15, 13.4, .58);
-  bed(-14.45, -6.5, -14.45, 12.8, .58);
+  // 西侧石径从 x=-14 开始，泳池旁两道压顶之间只露出约 9 cm 土面。
+  bed(-14.45, -6.5, -14.45, 12.8, .58, -.5, [-15.04,-14.08]);
   for (const side of [-1, 1]) {
     bed(4.8 * side, 13.6, 12.98 * side, 13.6, .49);
     bed(4.2 * side, 5.12, side < 0 ? -5.02 : 5.46, 5.12, .31);
     bed(4.64 * side, 9.75, 4.64 * side, 12.8, .36);
   }
-  bed(-12.69, -.5, -12.69, 3.49, .23, -.38);
+  bed(-12.69, -.5, -12.69, 3.49, .23, -.38, [-12.79,-12.74]);
   bed(7.04, -2.04, 7.04, -.42, .36, -.38);
   bed(-8.9, 11.72, -7.3, 12.34, .41);
   bed(9, 12.59, 10.85, 11.54, .36);

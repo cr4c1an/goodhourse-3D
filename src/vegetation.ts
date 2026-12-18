@@ -224,7 +224,7 @@ import { landscape, leafLight, seeded as rng } from './landscape';
   const counts = HV.treeCounts = [0, 0, 0];
   HV.updateTrees = function (camera) {
     const q = HV.quality.detail;
-    const near = [7, 11, 16, 21][q], far = [21, 29, 38, 52][q];
+    const near = HV.perf.studio ? 29 : [7, 11, 16, 21][q], far = [21, 29, 38, 52][q];
     clip.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     counts.fill(0);
     const day = HV.themes.comfort.dayFactor;
@@ -264,8 +264,8 @@ import { landscape, leafLight, seeded as rng } from './landscape';
       var len = dir.length();
       if (len < 0.02) return;
       dir.normalize();
-      const sides = HV.perf.studio ? (r0>.08 ? 18 : 10) : 8;
-      var geo = new T.CylinderGeometry(Math.max(0.008, r1), Math.max(0.01, r0), len+Math.min(r0,r1)*.66, sides, 1, true);
+      const sides = HV.perf.studio ? (r0>.08 ? 18 : r0>.02 ? 10 : 4) : 8;
+      var geo = new T.CylinderGeometry(r1, r0, len+Math.min(r0,r1)*.66, sides, 1, true);
       if (HV.perf.studio) {
         const uv = geo.attributes.uv;
         for (let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*Math.max(.38,8*r0),uv.getY(i)*1.4*len);
@@ -346,22 +346,44 @@ import { landscape, leafLight, seeded as rng } from './landscape';
       }
     }
 
-    var trunk = new T.Mesh(mergeParts(parts), barkMat);
-    trunk.castShadow = true;
-    trunk.receiveShadow = true;
-    trunk.name = 'VEG_TRUNK';
-    group.add(trunk);
-
     // 叶片卡片
     var dummy = new T.Object3D();
     var col = new T.Color();
     var total = 0;
     tips.forEach(function (tp) {
       var n = Math.round((opts.density || 120) * (tp.r / s) * (0.8 + r() * 0.4));
+      if (HV.perf.studio) n = 4*Math.round(n/4);
       tp.count = n;
       total += n;
     });
-    var inst = new T.InstancedMesh(new T.PlaneGeometry(0.68 * s, 0.68 * s), leafMat, total);
+    // 每根末梢承接四簇叶。中景按四个一组抽取时，每根枝梢仍有一簇。
+    const studio = HV.perf.studio;
+    const leaf = new T.PlaneGeometry(.68*s, .68*s, studio ? 2 : 1, studio ? 2 : 1);
+    if (studio) {
+      const rand = rng(opts.seed+733), pos = leaf.attributes.position;
+      for (let k=0;k<pos.count;k++) pos.setZ(k,-.37*(pos.getX(k)**2+pos.getY(k)**2)/s);
+      for (const tip of tips) {
+        const n = Math.ceil(tip.count/4), angle = rand()*6.28;
+        tip.shoots = [];
+        for (let k=0;k<n;k++) {
+          const y = 1.-2*(k+rand())/n, d = Math.sqrt(1-y*y), a = k*2.4+angle;
+          const v = new T.Vector3(d*Math.cos(a),.82*y,d*Math.sin(a)).multiplyScalar(tip.r*(.66+.31*rand()));
+          const u = tip.p.clone().add(v);
+          const fork = tip.p.clone().lerp(u,.57);
+          fork.y -= .09*s;
+          addSeg(tip.p,fork,.012*s,.009*s);
+          addSeg(fork,u,.009*s,.004*s);
+          tip.shoots.push(v);
+        }
+      }
+    }
+    var trunk = new T.Mesh(mergeParts(parts), barkMat);
+    trunk.castShadow = true;
+    trunk.receiveShadow = true;
+    trunk.name = 'VEG_TRUNK';
+    group.add(trunk);
+
+    var inst = new T.InstancedMesh(leaf, leafMat, total);
     inst.name = 'VEG_LEAVES';
     inst.frustumCulled = false;
     var idx = 0;
@@ -378,9 +400,13 @@ import { landscape, leafLight, seeded as rng } from './landscape';
         v.normalize().multiplyScalar(Math.pow(r(), 0.22));
         v.multiplyScalar(tp.r * 1.07);
         v.y *= 0.86;
+        if (studio) {
+          const stem = tp.shoots[i>>2];
+          v.multiplyScalar(i%4 ? .16 : 0).addScaledVector(stem, i%4 ? .88 : 1);
+        }
         dummy.position.copy(tp.p).add(v);
         dummy.rotation.set(r() * Math.PI, r() * Math.PI, r() * Math.PI);
-        dummy.scale.setScalar(.64 + r() * .48);
+        dummy.scale.setScalar((.64 + r() * .48)*(studio && i%4===0 ? 1.1 : 1));
         dummy.updateMatrix();
         inst.setMatrixAt(idx, dummy.matrix);
         var g1 = .65 + r() * .4 + v.y * .32;
