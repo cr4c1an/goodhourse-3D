@@ -29,8 +29,41 @@
     if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) toggle();
   });
 
+  // 查询结果异步到达，未可读时留到后续帧。每五帧最多采一次，不等待 GPU。
+  function gpuClock(gl:WebGL2RenderingContext) {
+    const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    if (!ext) return;
+    const query=gl.createQuery();
+    let pending=false, active=false, frame=0;
+    const times:number[]=[];
+    return {
+      begin() {
+        if (pending && gl.getQueryParameter(query,gl.QUERY_RESULT_AVAILABLE)) {
+          times.push(gl.getQueryParameter(query,gl.QUERY_RESULT)/1e6);
+          pending=false;
+        }
+        if (++frame%5 || pending) return;
+        gl.beginQuery(ext.TIME_ELAPSED_EXT,query);
+        active=true;
+      },
+      end() {
+        if (!active) return;
+        gl.endQuery(ext.TIME_ELAPSED_EXT);
+        active=false;
+        pending=true;
+      },
+      read() {
+        const batch=times.splice(0);
+        if (gl.getParameter(ext.GPU_DISJOINT_EXT) || batch.length<3) return 0;
+        batch.sort((a,b)=>a-b);
+        return batch[Math.floor(batch.length*.75)];
+      }
+    };
+  }
+  let timer: ReturnType<typeof gpuClock>;
+
   const perf = HV.perf = {
-    mode, studio: false, aa: '', configure, resize, frame, render, prepare, moving: false, scale: 1,
+    mode, studio: false, fastRTX: false, gpuMs: 0, gpuWindow: 0, aa: '', configure, resize, frame, render, prepare, moving: false, scale: 1,
     revision: 0, shadowPasses: 0, shadowSize: 0, depth: { value: null }, sunRadius: { value: new T.Vector2() }, invalidate, calls: 0, triangles: 0, fps: 0, p95: 0
   };
   let q, renderer, post, ratio = 0, lastMove = -1000;
@@ -49,12 +82,20 @@
     // 较新的集显也可能只报 UHD Graphics。给它均衡档和 FXAA，保留按帧时间降采样。
     const auto = /\bHD Graphics|UHD Graphics 6\d{2}\b|SwiftShader|llvmpipe|Microsoft Basic Render/i.test(gpu) ? 'low' :
       /RTX|RX [67]\d{3}|Apple M[2-9]/i.test(gpu) ? 'high' : 'balanced';
-    if (mode === 'studio') {
+    // 4070 Laptop 和同级以上的 RTX 可以自动尝试超精细。手动选择始终优先。
+    const rtx = /\bRTX\s+[45]0[789]0\b/i.test(gpu);
+    if (mode === 'studio' || (mode === 'auto' && rtx)) {
       post = createStudio(renderer);
       perf.studio = !!post;
-      if (!post) menu.value = perf.mode = 'ultra';
+      if (mode === 'studio' && !post) menu.value = perf.mode = 'ultra';
     }
-    q = HV.quality = presets[mode === 'auto' ? auto : perf.mode];
+    perf.fastRTX = perf.studio && rtx;
+    q = perf.studio ? presets.studio : presets[mode === 'auto' ? auto : perf.mode];
+    if (perf.fastRTX && adaptive) {
+      timer = gpuClock(gl);
+      if (renderer.capabilities.maxTextureSize>=6144) q = {...q,shadow:6144};
+    }
+    HV.quality = q;
     document.body.dataset.quality = q.detail;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = false;
@@ -92,10 +133,17 @@
     const target = q.detail === 0 ? 33 : 23;
     const median = frames[frames.length >> 1];
     const ultra = q.detail === 3;
-    const slow = perf.studio && perf.scale <= 1 ? median > 34 || perf.p95 > 54 :
+    perf.gpuMs = timer?.read() || 0;
+    if (perf.gpuMs) perf.gpuWindow++;
+    // 在 60 Hz 下，帧间隔无法区分只画了 6 ms 和已经画了 16 ms。
+    // 升档时留约 5 ms 给动态投影和页面合成，CPU 忙时尽量保留画布精度。
+    const slow = perf.fastRTX ? (perf.gpuMs>15.8 ||
+      ((median>20 || perf.p95>28) && (!perf.gpuMs || perf.gpuMs>11))) :
+      perf.studio && perf.scale <= 1 ? median > 34 || perf.p95 > 54 :
       ultra ? median > 22 || perf.p95 > 36 : median > target * 1.12;
     over = slow ? over + 1 : 0;
-    under = median < target * .86 && (!ultra || perf.p95 < 22) ? under + 1 : 0;
+    under = median < target * .86 && (!ultra || perf.p95 < 22) &&
+      (!timer || (perf.gpuMs > 0 && perf.gpuMs < 11)) ? under + 1 : 0;
     // 高精度缓冲重分配较贵。连续四个快窗口才升一级，两次慢窗口降一级并冷却。
     if (adaptive && perf.studio) {
       // 1080p 视口最快可到 2 倍线性采样，实际总像素始终受 4K 上限约束。
@@ -135,6 +183,7 @@
       const c = renderer.domElement;
       box.textContent = [
         (mode === 'auto' ? '自动 · ' : '') + q.name + '    抗锯齿 ' + perf.aa + (perf.studio ? ' 4× · HDR' : ''),
+        ...(perf.gpuMs ? ['GPU 抽样 P75 ' + perf.gpuMs.toFixed(1) + ' ms'] : []),
         '实测 ' + perf.fps.toFixed(1) + ' FPS    P95 ' + perf.p95.toFixed(1) + ' ms',
         '画布 ' + c.width + ' × ' + c.height + (perf.moving ? '  移动中' : ''),
         '绘制 ' + perf.calls + ' 次    阴影 ' + perf.shadowSize + '² · ' + perf.shadowPasses + ' 次',
@@ -246,6 +295,7 @@
       resize();
     }
     sample(now);
+    timer?.begin();
     const sun = HV.app.sun;
     const dark = sun.intensity === 0;
     // 入夜后只保留一次完整贴图。日出时即使夜间有连续动画也立即按完整精度重绘。
@@ -317,6 +367,7 @@
       perf.calls++;
       perf.triangles += 2;
     }
+    timer?.end();
   }
 
   // 只平滑亮度突变的边缘。用线性渲染目标，最终输出时只做一次 sRGB 转换。

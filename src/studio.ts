@@ -253,7 +253,10 @@ export function createStudio(renderer: T.WebGLRenderer) {
     final.diagnostic.value = diagnostic;
     final.toneMappingExposure.value = bright.gain.value = renderer.toneMappingExposure;
     if (diagnostic) revision = -1;
-    const firstPass = diagnostic ? passes.length-1 : target.resolveDepthBuffer ? 0 : 2;
+    // 画面与照明稳定时，同步复用半分辨率遮挡和两级光晕。灯光渐变和火焰仍逐帧更新。
+    const changing = HV.house.lamps.some(l => l.target!==undefined && Math.abs(l.target-l.level)>.001)
+      || HV.app.fire.light.intensity>0 || skyUniforms.rain.value>0;
+    const firstPass = diagnostic ? passes.length-1 : target.resolveDepthBuffer ? 0 : changing ? 2 : passes.length-1;
     for (let i=firstPass;i<passes.length;i++) {
       renderer.setRenderTarget(passes[i].output);
       renderer.render(passes[i].scene,camera);

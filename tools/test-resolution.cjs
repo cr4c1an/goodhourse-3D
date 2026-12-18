@@ -10,17 +10,29 @@ const { code } = transformSync(fs.readFileSync(ROOT + '/src/performance.ts', 'ut
 class Renderer {
   domElement = {};
   shadowMap = {};
-  capabilities = { isWebGL2:false };
-  constructor({canvas}) { this.gpu = canvas.gpu; }
+  capabilities = { isWebGL2:false, maxTextureSize:16384 };
+  info = { render: { calls:0, triangles:0 } };
+  render() {}
+  setRenderTarget() {}
+  constructor({canvas}) { this.gpu=canvas.gpu; this.timer=canvas.timer; }
   getContext() {
-    return { getExtension: () => ({}), getParameter: () => this.gpu, getContextAttributes: () => ({ antialias:true }) };
+    const t=this.timer;
+    return {
+      getExtension:name=>name==='WEBGL_debug_renderer_info' ? {} : t,
+      getParameter:key=>t && key===t.GPU_DISJOINT_EXT ? t.disjoint : this.gpu,
+      getContextAttributes:()=>({antialias:true}),
+      QUERY_RESULT_AVAILABLE:1,QUERY_RESULT:2,createQuery:()=>({}),
+      beginQuery:()=>{assert.ok(!t.active);t.active=true;},
+      endQuery:()=>{assert.ok(t.active);t.active=false;t.submitted++;},
+      getQueryParameter:(_,key)=>key===1 ? t.available : t.ms*1e6
+    };
   }
   setDrawingBufferSize(w, h, s) {
     this.domElement = { width: Math.floor(w * s), height: Math.floor(h * s) };
   }
 }
 
-function view(search, devicePixelRatio = 1, gpu = '', hdr = true) {
+function view(search, devicePixelRatio = 1, gpu = '', hdr = true, timer = null) {
   const HV = { app: { sun: new T.DirectionalLight() }, trees: [] };
   const camera = new T.PerspectiveCamera();
   let now = 1;
@@ -30,13 +42,14 @@ function view(search, devicePixelRatio = 1, gpu = '', hdr = true) {
     location: { search }, URLSearchParams, innerWidth: 1920, innerHeight: 1080, devicePixelRatio,
     performance: { now: () => now }
   });
-  const renderer = HV.perf.configure({gpu}, () => hdr && { resize() {} });
+  const renderer = HV.perf.configure({gpu,timer}, () => hdr && { resize() {}, begin() {}, finish() {return 0;} });
   HV.app.sun.shadow.mapSize.setScalar(HV.quality.shadow);
   function frames(n, dt) {
     for (let i = 0; i < n; i++) {
       now += typeof dt === 'number' ? dt : dt(i);
       camera.position.x += .02;
       HV.perf.frame(camera);
+      if (timer) HV.perf.render(null,camera);
       const { width, height } = renderer.domElement;
       assert.ok(width * height <= HV.quality.pixels);
     }
@@ -47,9 +60,35 @@ function view(search, devicePixelRatio = 1, gpu = '', hdr = true) {
 
 for (const [gpu,detail] of [
   ['Intel(R) HD Graphics 520',0], ['Intel(R) UHD Graphics 620',0], ['SwiftShader',0],
-  ['Intel(R) UHD Graphics (0x000046A3)',1], ['',1], ['NVIDIA GeForce RTX 4070 Laptop GPU',2], ['Apple M4',2]
+  ['Intel(R) UHD Graphics (0x000046A3)',1], ['',1], ['NVIDIA GeForce RTX 4060 Laptop GPU',2], ['NVIDIA GeForce RTX 4070 Laptop GPU',3], ['Apple M4',2]
 ]) assert.equal(view('',1,gpu).HV.quality.detail,detail,gpu);
 assert.equal(view('?quality=low',1,'NVIDIA GeForce RTX 4070').HV.quality.detail,0);
+
+const laptop = 'NVIDIA GeForce RTX 4070 Laptop GPU';
+const timer = {GPU_DISJOINT_EXT:3, ms:14, active:false,submitted:0,available:true,disjoint:false};
+const rtx = view('',1,laptop,true,timer);
+assert.equal(rtx.HV.perf.studio,true);
+assert.equal(rtx.HV.perf.shadowSize,6144);
+assert.equal(rtx(250,16.667),1920); // 14 ms 时不再加大主画布
+assert.equal(rtx.HV.perf.gpuMs,14);
+assert.equal(timer.submitted,50);
+assert.ok(rtx.HV.perf.gpuWindow>=4);
+timer.ms=8;
+assert.equal(rtx(245,16.667),2160);
+timer.ms=18;
+assert.equal(rtx(116,16.667),1920);
+timer.disjoint=true;
+const windows=rtx.HV.perf.gpuWindow;
+assert.equal(rtx(840,16.667),1920);
+assert.equal(rtx.HV.perf.gpuWindow,windows);
+assert.equal(rtx.HV.perf.gpuMs,0);
+timer.available=false;
+const wait=timer.submitted;
+rtx(60,16.667);
+assert.ok(timer.submitted-wait<=1);
+assert.equal(view('',1,laptop,false).HV.quality.detail,2);
+assert.equal(view('?quality=high',1,laptop).HV.perf.studio,false);
+assert.equal(view('?quality=studio&adaptive=0',1,laptop).HV.perf.shadowSize,5120);
 
 const balanced = view('',1,'Intel(R) UHD Graphics');
 assert.equal(balanced(160,16.667),1600);

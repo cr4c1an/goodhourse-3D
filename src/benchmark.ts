@@ -1,15 +1,19 @@
 // 离线演示机和命令行共用同一个测量入口。仿真时间有步长上限，测量使用真实回调间隔。
 const el = (id: string) => document.getElementById(id);
-type Segment = { frames: number[], calls: number, minWidth: number, maxWidth: number };
+type Segment = {
+  frames: number[], calls: number, minWidth: number, maxWidth: number,
+  gpuWindows: number[]
+};
 
-function summarize({ frames, calls, minWidth, maxWidth }: Segment) {
+function summarize({ frames, calls, minWidth, maxWidth, gpuWindows }: Segment) {
   frames.sort((a,b) => a-b);
   const n = frames.length, elapsed = frames.reduce((a,b) => a+b, 0);
   return {
     n, seconds: +(elapsed / 1000).toFixed(2), fps: +(1000*n/elapsed).toFixed(2),
     medianMs: +frames[n >> 1].toFixed(2), p95Ms: +frames[Math.floor(n*.95)].toFixed(2),
     slow40ms: frames.filter(dt => dt > 40).length, maxMs: +frames[n-1].toFixed(2),
-    calls: Math.round(calls/n), minWidth, maxWidth
+    calls: Math.round(calls/n), minWidth, maxWidth,
+    ...(gpuWindows.length ? { gpuP75Ms:gpuWindows } : {})
   };
 }
 
@@ -19,8 +23,10 @@ export async function measure(demo = true) {
   const next = () => new Promise<number>(resolve => requestAnimationFrame(() => resolve(performance.now())));
   const segments = new Map<string, Segment>();
   const view = [innerWidth,innerHeight];
+  let gpuWindow = HV.perf.gpuWindow;
   function record(key: string, ms: number) {
-    const s = segments.get(key) || { frames: [], calls: 0, minWidth: Infinity, maxWidth: 0 };
+    const s = segments.get(key) || { frames: [], calls: 0, minWidth: Infinity, maxWidth: 0, gpuWindows: [] };
+    if (gpuWindow!==HV.perf.gpuWindow) s.gpuWindows.push(+HV.perf.gpuMs.toFixed(2));
     s.frames.push(ms);
     s.calls += HV.perf.calls;
     s.minWidth = Math.min(s.minWidth, gl.drawingBufferWidth);
@@ -42,6 +48,7 @@ export async function measure(demo = true) {
         if (el('errbox').textContent) throw Error('演示出现错误');
         record(HV.guide.id, now - last);
         record('full', now - last);
+        gpuWindow = HV.perf.gpuWindow;
         last = now;
       }
       if (!HV.guide.finished || segments.size !== HV.guide.scenes.length + 1) throw Error('自测已中断，需连续播完八段');
@@ -62,6 +69,7 @@ export async function measure(demo = true) {
       for (let n = 0; n < 10 || (n < 60 && last - start < 4000); n++) {
         const now = await next();
         record(name, now - last);
+        gpuWindow = HV.perf.gpuWindow;
         last = now;
       }
     }
@@ -70,7 +78,9 @@ export async function measure(demo = true) {
   for (const [key, data] of segments) report[key] = summarize(data);
   return { view, demo, quality: HV.perf.mode, preset: HV.quality.name, aa: HV.perf.aa,
     fixed: new URLSearchParams(location.search).get('adaptive') === '0', devicePixelRatio,
-    gpu: info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL), report };
+    gpu: info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL), rtxBudget: HV.perf.fastRTX,
+    lighting: { backend:window.HVLightmap.backend, atlas:window.HVLightmap.size, bounces:window.HVLightmap.passes },
+    report };
 }
 
 export function benchmark() {
