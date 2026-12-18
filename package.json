@@ -14,6 +14,8 @@
     "pack:source": "node tools/pack-source.cjs",
     "test:release": "node tools/test-release.cjs",
     "pack:win": "node tools/build-dist.js && python tools/zip-dist.py",
+    "compare:studio": "node tools/compare-studio.cjs",
+    "bench:studio": "node tools/build-dist.js && node tools/bench-studio.cjs",
     "bench:demo": "node tools/bundle.js && node tools/bench.js high --demo",
     "bake:prepare": "node tools/export-shell.cjs && node tools/light-atlas.cjs",
     "bake:pack": "node tools/light-atlas.cjs pack 768 5",

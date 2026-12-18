@@ -6,7 +6,9 @@ const { pathToFileURL } = require('node:url');
 const { openPage } = require('./browser');
 
 async function verify() {
-  const entry = path.resolve(process.argv[2] || 'dist', 'index.html');
+  const studio = process.argv.includes('--studio');
+  const dir = process.argv.slice(2).find(a=>!a.startsWith('--')) || 'dist';
+  const entry = path.resolve(dir, studio ? '超精细.html' : 'index.html');
   fs.accessSync(entry);
   const { page, browser, errs } = await openPage(1920, 1080);
   const remote = [];
@@ -14,9 +16,15 @@ async function verify() {
   try {
     await page.context().setOffline(true);
     page.on('request', req => { if (/^https?:/.test(req.url())) remote.push(req.url()); });
-    await page.goto(pathToFileURL(entry).href + '?quality=high');
+    await page.goto(pathToFileURL(entry).href + (studio ? '' : '?quality=high'));
+    if (studio) {
+      await page.waitForURL('**/index.html?quality=studio');
+      await page.waitForFunction(()=>!!window.HV?.ready);
+    }
     await page.evaluate(() => HV.ready);
     await page.waitForSelector('#loading', { state: 'hidden' });
+    assert.equal(await page.evaluate(()=>HV.perf.mode),studio ? 'studio' : 'high');
+    assert.equal(await page.evaluate(()=>!!window.HVBounce),studio);
     console.log('冷启动至加载层关闭', await page.evaluate(() => Math.round(performance.now())), 'ms');
     const state = () => page.evaluate(() => [HV.sim.snapshot(), HV.spatial.snapshot(), HV.layers, HV.themes.active]);
     const before = await state();
@@ -28,7 +36,7 @@ async function verify() {
     assert.deepEqual(errs, []);
     assert.ok(await page.locator('#benchReport').isVisible(), await page.locator('#toast').innerText());
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('#benchSave').click()]);
-    const file = 'export/bench-release.json';
+    const file = studio ? 'export/bench-studio-release.json' : 'export/bench-release.json';
     await download.saveAs(file);
     const { report } = JSON.parse(fs.readFileSync(file, 'utf8'));
     await shot('bench-report');
@@ -44,6 +52,7 @@ async function verify() {
       img.loading = 'eager';
       return img.decode();
     })));
+    assert.equal(await page.evaluate(()=>HV.app.renderer.getContext().getError()),0);
     assert.deepEqual(remote, []);
     assert.deepEqual(errs, []);
     console.log('通过 · 断网全程、八段帧数、JSON、状态恢复、图集解码，未请求网络资源');
