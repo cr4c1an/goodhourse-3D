@@ -20,7 +20,7 @@ class Renderer {
   }
 }
 
-function view(search, devicePixelRatio = 1, gpu = '') {
+function view(search, devicePixelRatio = 1, gpu = '', hdr = true) {
   const HV = { app: { sun: new T.DirectionalLight() }, trees: [] };
   const camera = new T.PerspectiveCamera();
   let now = 1;
@@ -30,7 +30,7 @@ function view(search, devicePixelRatio = 1, gpu = '') {
     location: { search }, URLSearchParams, innerWidth: 1920, innerHeight: 1080, devicePixelRatio,
     performance: { now: () => now }
   });
-  const renderer = HV.perf.configure({gpu});
+  const renderer = HV.perf.configure({gpu}, () => hdr && { resize() {} });
   HV.app.sun.shadow.mapSize.setScalar(HV.quality.shadow);
   function frames(n, dt) {
     for (let i = 0; i < n; i++) {
@@ -63,6 +63,16 @@ assert.equal(ultra(420, 16.667), 2112);
 assert.equal(view('?quality=ultra')(440, i => i % 10 ? 16.667 : 33.333), 1920);
 assert.equal(view('?quality=ultra&adaptive=0')(440, 16.667), 1920);
 assert.equal(view('?quality=ultra', 2)(440, 16.667), 2560);
+const studio = view('?quality=studio');
+assert.equal(studio.HV.perf.studio,true);
+assert.equal(studio(815,16.667),2880);
+assert.equal(studio(55,33.333),2400);
+assert.equal(studio(300,41.667),1440);
+assert.equal(studio(320,16.667),1440);
+assert.equal(studio(150,16.667),1680);
+assert.equal(view('?quality=studio',3)(620,16.667),3840);
+assert.equal(view('?quality=studio&adaptive=0')(500,50),1920);
+assert.equal(view('?quality=studio',1,'',false).HV.perf.mode,'ultra');
 const high = view('?quality=high');
 assert.equal(high(160, 16.667), 1920);
 assert.equal(high(180, 33.333), 1536);
@@ -82,4 +92,4 @@ assert.equal(app.sun.shadow.map.width,1536);
 cached(14,20);
 assert.equal(app.sun.shadow.map,full);
 assert.equal(perf.depth.value,full.depthTexture);
-console.log('通过 · 移动分辨率、超采样、慢帧回退、高 DPI 像素上限与阴影深度缓存切换');
+console.log('通过 · 移动分辨率、超采样、慢帧回退、超精细档与降级、高 DPI 像素上限与阴影深度缓存切换');

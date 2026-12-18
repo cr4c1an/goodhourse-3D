@@ -5,7 +5,8 @@
     low:      { name: '流畅', pixels: 1280 * 720,  shadow: 1024, lights: 1, detail: 0 },
     balanced: { name: '均衡', pixels: 1600 * 900,  shadow: 2048, lights: 2, detail: 1 },
     high:     { name: '高画质', pixels: 1920 * 1080, shadow: 2048, lights: 4, detail: 2 },
-    ultra:    { name: '极致', pixels: 2560 * 1440, shadow: 4096, lights: 6, detail: 3 }
+    ultra:    { name: '极致', pixels: 2560 * 1440, shadow: 4096, lights: 6, detail: 3 },
+    studio:   { name: '超精细', pixels: 3840 * 2160, shadow: 5120, lights: 6, detail: 3 }
   };
   const query = new URLSearchParams(location.search);
   const adaptive = query.get('adaptive') !== '0';
@@ -29,7 +30,7 @@
   });
 
   const perf = HV.perf = {
-    mode, aa: '', configure, resize, frame, render, prepare, moving: false, scale: 1,
+    mode, studio: false, aa: '', configure, resize, frame, render, prepare, moving: false, scale: 1,
     shadowPasses: 0, shadowSize: 0, depth: { value: null }, sunRadius: { value: new T.Vector2() }, invalidate, calls: 0, fps: 0, p95: 0
   };
   let q, renderer, post, ratio = 0, lastMove = -1000;
@@ -39,7 +40,7 @@
   const position = new T.Vector3(), orientation = new T.Quaternion();
   let fov = 0;
 
-  function configure(canvas) {
+  function configure(canvas, createStudio) {
     const msaa = mode === 'high' || mode === 'ultra';
     renderer = new T.WebGLRenderer({ canvas, antialias: msaa, stencil: true, powerPreference: 'high-performance' });
     const gl = renderer.getContext();
@@ -48,13 +49,18 @@
     // 较新的集显也可能只报 UHD Graphics。给它均衡档和 FXAA，保留按帧时间降采样。
     const auto = /\bHD Graphics|UHD Graphics 6\d{2}\b|SwiftShader|llvmpipe|Microsoft Basic Render/i.test(gpu) ? 'low' :
       /RTX|RX [67]\d{3}|Apple M[2-9]/i.test(gpu) ? 'high' : 'balanced';
-    q = HV.quality = presets[mode === 'auto' ? auto : mode];
+    if (mode === 'studio') {
+      post = createStudio(renderer);
+      perf.studio = !!post;
+      if (!post) menu.value = perf.mode = 'ultra';
+    }
+    q = HV.quality = presets[mode === 'auto' ? auto : perf.mode];
     document.body.dataset.quality = q.detail;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.type = q.detail === 0 ? T.PCFShadowMap : T.PCFSoftShadowMap;
-    if (q.detail && !gl.getContextAttributes().antialias) post = makeFXAA();
-    perf.aa = post ? 'FXAA' : gl.getContextAttributes().antialias ? 'MSAA' : '关闭';
+    if (!post && q.detail && !gl.getContextAttributes().antialias) post = makeFXAA();
+    perf.aa = perf.studio || gl.getContextAttributes().antialias ? 'MSAA' : post ? 'FXAA' : '关闭';
     perf.shadowSize = q.shadow;
     resize();
     return renderer;
@@ -86,11 +92,26 @@
     const target = q.detail === 0 ? 33 : 23;
     const median = frames[frames.length >> 1];
     const ultra = q.detail === 3;
-    const slow = ultra ? median > 22 || perf.p95 > 36 : median > target * 1.12;
+    const slow = perf.studio && perf.scale <= 1 ? median > 34 || perf.p95 > 54 :
+      ultra ? median > 22 || perf.p95 > 36 : median > target * 1.12;
     over = slow ? over + 1 : 0;
     under = median < target * .86 && (!ultra || perf.p95 < 22) ? under + 1 : 0;
-    // 极致档逐级超采样，仍遵守原有像素预算。连续两轮慢帧就回到初始分辨率并延迟重试。
-    if (adaptive && ultra) {
+    // 高精度缓冲重分配较贵。连续四个快窗口才升一级，两次慢窗口降一级并冷却。
+    if (adaptive && perf.studio) {
+      const steps = [.75,.875,1,1.125,1.25,1.5];
+      const i = steps.indexOf(perf.scale);
+      const cap = Math.sqrt(q.pixels/(innerWidth*innerHeight))/(devicePixelRatio || 1);
+      if (over >= 2 && i > 0) {
+        perf.scale = steps[i-1];
+        retryAt = now + 12000;
+        over = 0;
+        resize();
+      } else if (under >= 4 && now >= retryAt && steps[i+1] <= Math.max(1,cap)) {
+        perf.scale = steps[i+1];
+        under = 0;
+        resize();
+      }
+    } else if (adaptive && ultra) {
       const cap = Math.sqrt(q.pixels / (innerWidth * innerHeight)) / (devicePixelRatio || 1);
       const boost = cap >= 1.25 ? 1.25 : cap >= 1.1 ? 1.1 : 1;
       if (over >= 2 && perf.scale > 1) {
@@ -112,7 +133,7 @@
     if (!box.hidden) {
       const c = renderer.domElement;
       box.textContent = [
-        (mode === 'auto' ? '自动 · ' : '') + q.name + '    抗锯齿 ' + perf.aa,
+        (mode === 'auto' ? '自动 · ' : '') + q.name + '    抗锯齿 ' + perf.aa + (perf.studio ? ' 4× · HDR' : ''),
         '实测 ' + perf.fps.toFixed(1) + ' FPS    P95 ' + perf.p95.toFixed(1) + ' ms',
         '画布 ' + c.width + ' × ' + c.height + (perf.moving ? '  移动中' : ''),
         '绘制 ' + perf.calls + ' 次    阴影 ' + perf.shadowSize + '² · ' + perf.shadowPasses + ' 次',
@@ -138,7 +159,7 @@
 
   function shadowBudget(now: number) {
     const rapid = adaptive && burst > 2 && now - changedAt < 230;
-    const size = rapid ? [1024, 1024, 1536, 2048][q.detail] : q.shadow;
+    const size = rapid ? (perf.studio ? 3072 : [1024, 1024, 1536, 2048][q.detail]) : q.shadow;
     if (size === perf.shadowSize) return;
     const shadow = HV.app.sun.shadow;
     if (shadow.map) targets.set(perf.shadowSize, shadow.map);
@@ -279,7 +300,8 @@
     if (post) renderer.setRenderTarget(post.target);
     renderer.render(scene, camera);
     perf.calls = renderer.info.render.calls;
-    if (post) {
+    if (perf.studio) perf.calls += post.finish(camera);
+    else if (post) {
       renderer.setRenderTarget(null);
       renderer.render(post.scene, post.camera);
       perf.calls++;

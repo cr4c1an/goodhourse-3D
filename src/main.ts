@@ -1,4 +1,5 @@
 import { atmosphere } from './sky';
+import { createStudio } from './studio';
 import { benchmark } from './benchmark';
 import { smartHome } from './smart-home';
 import { inspector } from './inspector';
@@ -16,9 +17,9 @@ export function start() {
   const HV = (window.HV = window.HV || {});
 
   const canvas = document.getElementById('scene');
-  const renderer = HV.perf.configure(canvas);
+  const renderer = HV.perf.configure(canvas,createStudio);
   renderer.outputEncoding = T.sRGBEncoding;
-  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMapping = HV.perf.studio ? T.NoToneMapping : T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
   // 先画近处不透明物体，让深度测试淘汰被遮住的墙、地面和绿化。
   // 相近深度仍按材质合并状态切换，剖面模板与透明排序不变。

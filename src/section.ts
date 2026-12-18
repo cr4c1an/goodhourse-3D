@@ -66,7 +66,9 @@ export function sectionGeometry(geometry: T.BufferGeometry) {
   HV.app.people.forEach(p => collect(p.root, false));
   for (const { g } of HV.themes.comfort.blinds) collect(g, false);
 
+  let shading: Surface = 'pbr';
   function surface(mode: Surface) {
+    shading = mode;
     const view = { uv:'vec3(coord,.4)', ao:'vec3(ls.r)', sky:'vec3(ls.g)',
       lamp:'vec3(length(vec2(ls.b,(1.-ls.a)/.64)))' }[mode];
     for (const [mesh, original] of meshes) {
@@ -132,5 +134,5 @@ export function sectionGeometry(geometry: T.BufferGeometry) {
     HV.select(null);
     HV.perf.invalidate();
   }
-  return { slice, surface, clipped, clipMaterials };
+  return { slice, surface, isPBR: () => shading === 'pbr', clipped, clipMaterials };
 }
