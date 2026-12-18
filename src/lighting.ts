@@ -1,5 +1,6 @@
 import { loadProbes, polish, setProbes } from './reflections';
 import { filterSun } from './sun-shadow';
+import { peopleShadow, receivePeople } from './people-shadow';
 import { refine, seams } from './upholstery';
 import { bookUV, rugUV, printFinish, shadeCloth } from './prints';
 import { paths, pavingUV, paving, damp } from './paving';
@@ -15,7 +16,8 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
   const levels = { value: new Float32Array(data.lamps.length) };
   const pool = [], candidates = [], reflections = [];
   const warm = new T.Color(0xffe8c8);
-  const state = { sky, levels, lampColor, pool, bound: 0, active: 0, bind, init, update, frame, panels };
+  const state = { sky, levels, lampColor, pool, bound: 0, active: 0, bind, init, update, frame, panels,
+    projector:null as ReturnType<typeof peopleShadow> };
   HV.lighting = state;
 
   const solar = { value: new T.Vector4() };
@@ -98,6 +100,7 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
         #include <aomap_fragment>
         reflectedLight.indirectSpecular *= ao * (.3+.7*smoothstep(.0,.4,skyLight+lightPower));
       `);
+    if (HV.perf.studio) receivePeople(shader);
     filterSun(shader);
   }
 
@@ -322,6 +325,7 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
   }
 
   function init() {
+    if (HV.perf.studio) state.projector = peopleShadow();
     skipDarkLights();
     lightDoors();
     const app = HV.app;
@@ -431,6 +435,7 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
     });
     setProbes(sky.value,inside,levels.value,shades.value);
     candidates.sort((a, b) => b.score - a.score);
+    state.projector?.update(candidates);
     for (const l of candidates) {
       if (used === pool.length) break;
       l.chosen = true;

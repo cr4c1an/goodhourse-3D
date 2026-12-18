@@ -76,6 +76,8 @@ export function createPlanar() {
   const target = new T.WebGLRenderTarget(1024,1024,{type:T.HalfFloatType,minFilter:T.LinearMipmapLinearFilter});
   target.texture.generateMipmaps = true;
   const last = new T.Vector3();
+  const levels = HV.lighting.levels.value as Float32Array;
+  const previous = levels.slice(), tint = new T.Color();
   let surface:ReturnType<typeof panel>, revision = -1, light = -1, time = 0, count = 0;
   let shadow:T.WebGLRenderTarget;
 
@@ -94,12 +96,16 @@ export function createPlanar() {
     if (distance < .055) { kind.value=0; surface=null; return 0; }
     const now = performance.now();
     const moved = view.position.distanceToSquared(last);
-    const still = moved<1e-8 && revision===HV.perf.revision && light===HV.perf.shadowPasses;
+    // 开关灯后亮度还会渐变一段时间。反射跟着电路的实际值走，不额外触发太阳投影。
+    const still = moved<1e-8 && revision===HV.perf.revision && light===HV.perf.shadowPasses &&
+      tint.equals(HV.lighting.lampColor.value) && !levels.some((v,i)=>Math.abs(v-previous[i])>.016);
     const interval = type===1 && HV.perf.p95<22 ? 0 : [0,30,47,64,64][type];
     if (next===surface && (still || (moved<.25 && now-time<interval))) return 0;
     time = now;
     surface = next;
     last.copy(view.position);
+    previous.set(levels);
+    tint.copy(HV.lighting.lampColor.value);
     revision = HV.perf.revision;
     count++;
 

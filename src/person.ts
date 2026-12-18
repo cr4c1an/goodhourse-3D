@@ -80,6 +80,7 @@ export function createPerson(opts: Options = {}) {
     skeleton ??= o.skeleton;
     o.skeleton = skeleton;
     o.castShadow = o.receiveShadow = true;
+    if (HV.perf.studio) o.layers.enable(3);
     tint(o, opts);
   });
   low.visible = false;

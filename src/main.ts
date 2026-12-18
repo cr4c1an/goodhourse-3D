@@ -302,6 +302,11 @@ export function start() {
     HV.updateTrees(camera);
     HV.batches.culling.update(camera);
     HV.perf.render(scene, camera, reflected);
+    const projector = HV.lighting.projector;
+    if (projector) {
+      HV.perf.calls += projector.calls;
+      HV.perf.triangles += projector.triangles;
+    }
     HV.batches.culling.restore();
     if (pendingMove) updateHover(pendingMove);
 

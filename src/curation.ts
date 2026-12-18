@@ -218,6 +218,13 @@
     shadow.rotation.z = p.root.rotation.y;
     shadow.scale.y = 1 + 1.7 * fall;
     if (fall > .1) shadow.position.y = .014;
+    const { x,y,z } = shadow.position;
+    if (HV.perf.studio && Math.abs(x)<6 && Math.abs(z)<4.5) {
+      // 室内标高是楼板基准，面层 20 mm，地毯再高 12 mm。
+      const floor = y>3.5 ? 3.6 : 0;
+      if (Math.abs(y-floor)<.04) shadow.position.y = floor+.034;
+      if (HV.inspector.clipped(shadow.position)) shadow.visible = false;
+    }
   };
 
   function tuneMaterials() {
