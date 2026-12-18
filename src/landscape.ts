@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { filterSun } from './sun-shadow';
 import { lawn, hedgeLeaves } from './lawn';
+import { woodland as forestBelt } from './woodland';
 
 const tau = Math.PI * 2;
 export function seeded(seed: number) {
@@ -53,6 +54,25 @@ export function leafLight(m: T.Material, crown: boolean) {
       light += leafTint*leafPower*(.81*wrap + vec3(.62,.47,.21)*back*back*openness);
       vColor.xyz *= light;
     `);
+    if (HV.perf.studio) {
+      Object.assign(shader.uniforms,{leafShadow:HV.perf.depth,toSolar:{value:HV.app.sun.shadow.matrix}});
+      shader.vertexShader = 'uniform mat4 toSolar; varying vec3 leafCoord; varying float leafAspect;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>',`
+          #include <begin_vertex>
+          vec3 p = (modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
+          leafCoord = (toSolar*vec4(p+.019*leafSun,1.)).xyz;
+          leafAspect = smoothstep(.012,.085,abs(dot(tilt,eye)));
+        `);
+      shader.fragmentShader = 'uniform highp sampler2DShadow leafShadow; varying vec3 leafCoord; varying float leafAspect; uniform float leafPower;\n' +
+        shader.fragmentShader.replace('#include <specularmap_fragment>',`
+          #include <specularmap_fragment>
+          diffuseColor.a *= leafAspect;
+          if (leafPower>.0) {
+            float cover = 1.-texture(leafShadow,leafCoord);
+            diffuseColor.rgb *= 1.-cover*vec3(.47,.42,.28)*min(1.,leafPower*1.3);
+          }
+        `);
+    }
   };
   m.customProgramCacheKey = () => crown ? 'HV_Tree' : 'HV_Shrub';
 }
@@ -112,12 +132,21 @@ export function turf() {
   material.onBeforeCompile = shader => {
     filterSun(shader);
     shader.uniforms.skyFill = HV.app.skyUniforms.daylight;
-    shader.fragmentShader = 'uniform float skyFill;\n'+shader.fragmentShader
+    if (HV.perf.studio) shader.vertexShader = 'varying vec2 hvLawn;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nhvLawn=(modelMatrix*vec4(position,1.)).xz;');
+    shader.fragmentShader = (HV.perf.studio ? 'varying vec2 hvLawn;\n' : '')+'uniform float skyFill;\n'+shader.fragmentShader
       .replace('#include <map_fragment>',`
         #include <map_fragment>
         vec2 patchUV = mat2(.16,-.12,.12,.16)*vUv;
         float patchTone = texture2D(map,patchUV).r;
         diffuseColor.rgb *= clamp(.78 + 2.55*patchTone,.74,1.27);
+        ${HV.perf.studio ? `
+          float tone = texture2D(map,vUv*.081).g;
+          float edge = length(hvLawn)-smoothstep(.18,.49,hvLawn.y/max(length(hvLawn),.01))*5.;
+          float cover = smoothstep(24.,37.,edge+26.*(tone-.13));
+          diffuseColor.rgb *= mix(vec3(1.),vec3(.22,.29,.34),cover);
+          diffuseColor.rgb *= clamp(.78+1.62*tone,.83,1.17);
+        ` : ''}
       `)
       .replace('#include <output_fragment>',`
         outgoingLight += vec3(.18,.22,.23)*diffuseColor.rgb*skyFill;
@@ -158,6 +187,19 @@ function hills(scene: T.Scene) {
   geo.setAttribute('color', new T.Float32BufferAttribute(color, 3));
   geo.setIndex(index);
   const mat = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, toneMapped: false });
+  if (HV.perf.studio) mat.onBeforeCompile = shader=>{
+    const sky = HV.app.skyUniforms;
+    Object.assign(shader.uniforms,{ridgeSun:sky.sunDir, ridgePower:sky.sunPower});
+    shader.vertexShader = 'uniform vec3 ridgeSun; uniform float ridgePower;\n'+shader.vertexShader.replace(
+      '#include <color_vertex>',`
+        #include <color_vertex>
+        vec2 d = normalize(position.xz);
+        float fold = sin(position.x*.36+position.z*.27)+.63*cos(position.z*1.31);
+        vec2 face = normalize(-d+.68*fold*vec2(-d.y,d.x));
+        float sun = max(0.,dot(face,ridgeSun.xz)+ridgeSun.y*.5);
+        vColor *= .59+ridgePower*(.14*sun+.035*fold);
+      `);
+  };
   const mesh = new T.Mesh(geo, mat);
   mesh.name = 'DistantRidges';
   mesh.renderOrder = 900;
@@ -220,14 +262,14 @@ function woodland(scene: T.Scene) {
 
 // 后院、两侧和前院分别成排，住宅两侧的花境不跨过房屋合批。
 function gardenTiles(scene: T.Scene, source: T.InstancedMesh) {
-  const tiles = new Map<number, number[]>();
+  const tiles = new Map<number, number[]>(), meshes:T.InstancedMesh[] = [];
   const matrix = new T.Matrix4(), point = new T.Vector3(), color = new T.Color();
   for (let i = 0; i < source.count; i++) {
     source.getMatrixAt(i, matrix);
     const { x, z } = point.setFromMatrixPosition(matrix);
     const row = z < -4 ? 0 : z < 9 ? 1 : 2;
     const column = x < -8 ? 0 : x > 8 ? 3 : row === 1 && x > 0 ? 2 : 1;
-    const key = row * 4 + column;
+    const key = source.name==='HedgeTips' ? 16*Math.floor(x/6)+Math.floor(z/6) : row*4+column;
     if (!tiles.has(key)) tiles.set(key, []);
     tiles.get(key).push(i);
   }
@@ -257,8 +299,10 @@ function gardenTiles(scene: T.Scene, source: T.InstancedMesh) {
     mesh.receiveShadow = source.receiveShadow;
     mesh.frustumCulled = true;
     mesh.matrixAutoUpdate = false;
+    meshes.push(mesh);
     scene.add(mesh);
   }
+  return meshes;
 }
 
 // 屋前与泳池旁是矮灌木和观赏草。外圈高些，沿泵房、检修井和两条通路留出空档。
@@ -368,7 +412,7 @@ function borders(scene: T.Scene, contact: Contact[], leaves: T.Texture) {
   bed(-8.9, 11.72, -7.3, 12.34, .41);
   bed(9, 12.59, 10.85, 11.54, .36);
   for (const mesh of [shrubs, sprays, tufts]) gardenTiles(scene, mesh);
-  if (HV.perf.studio) gardenTiles(scene,hedgeLeaves(shrubs,seeded(101)));
+  return HV.perf.studio ? gardenTiles(scene,hedgeLeaves(shrubs,seeded(101))) : [];
 }
 
 function lamps(scene: T.Scene, shade: T.Texture) {
@@ -402,14 +446,20 @@ function lamps(scene: T.Scene, shade: T.Texture) {
 }
 
 export function landscape(scene: T.Scene, contact: Contact[], leaves: T.Texture, shade: T.Texture) {
-  const ridges = hills(scene), forest = woodland(scene), lights = lamps(scene, shade);
-  borders(scene, contact, leaves);
+  const ridges = hills(scene), lights = lamps(scene, shade);
+  const forest = HV.perf.studio ? forestBelt(scene,seeded(340)) : woodland(scene);
+  const tips = borders(scene, contact, leaves);
   const blades = HV.perf.studio && lawn(scene,seeded(482));
   // 三组共享灯罩材质对应庭院灯、矮灯和门廊灯。
   const bulbs = ['mesh_6236', 'mesh_6198', 'mesh_6214'].map(name => HV.house.root.getObjectByName(name).material);
   const twilight = new T.Color();
   return (day: number,camera:T.PerspectiveCamera) => {
     if (blades) blades(camera);
+    for (const tip of tips) {
+      const d = tip.geometry.boundingBox.distanceToPoint(camera.position);
+      tip.visible = d<26 && camera===HV.app.camera;
+      tip.geometry.setDrawRange(0,12*(d<7.5 ? 265 : d<14 ? 132 : 56));
+    }
     const sky = Math.sqrt(day);
     twilight.setRGB(.025 + sky * .975, .042 + sky * .958, .085 + sky * .915);
     ridges.color.copy(twilight);

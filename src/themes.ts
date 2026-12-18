@@ -156,7 +156,7 @@ import { rainTank } from './underground';
     app.skyUniforms.daylight.value = elevation;
 
     app.scene.fog.color.copy(sk.fog);
-    app.scene.fog.density = G.rainOn ? .021 : .0095;
+    app.scene.fog.density = G.rainOn ? .021 : HV.perf.studio ? .008 : .0095;
     app.hemi.color.copy(sk.mid).lerp(new T.Color(0xc6dcff), .61);
     app.hemi.intensity = sk.hemi * (G.rainOn ? 1.2 : 1);
     app.ambient.intensity = sk.amb;

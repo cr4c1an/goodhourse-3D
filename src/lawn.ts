@@ -16,7 +16,15 @@ function greenery(grass:boolean) {
       varying vec3 blade, shadowUV;
       varying float wrap;
       void main(){
-        vec4 world = instanceMatrix*vec4(position,1.);
+        vec3 local = position;
+        ${grass ? '' : `
+          // 同一组索引里按空间交错排叶片，较远的叶片先缩入灌木再从提交范围中移除。
+          float leaf = float(gl_VertexID / 5);
+          float limit = leaf<56. ? 26. : leaf<132. ? 14. : 7.5;
+          float d = distance(cameraPosition,instanceMatrix[3].xyz);
+          local *= 1.-.46*smoothstep(.76*limit,limit,d);
+        `}
+        vec4 world = instanceMatrix*vec4(local,1.);
         vec3 view = cameraPosition-world.xyz;
         blade = color;
         #ifdef USE_INSTANCING_COLOR
@@ -122,7 +130,8 @@ export function lawn(scene:T.Scene,random:()=>number) {
 export function hedgeLeaves(base:T.InstancedMesh,random:()=>number) {
   const xyz = [], rgb = [], indices = [];
   for (let i=0;i<265;i++) {
-    const y = (i+.5)/210-.28, a = i*2.39996;
+    const k = (i*101)%265;
+    const y = (k+.5)/210-.28, a = k*2.39996;
     const h = Math.sqrt(1-y*y), x = Math.cos(a), z = Math.sin(a);
     const length = .16+.15*random(), width = .044+.041*random();
     const gain = (.73+.47*random())*(.85+.28*y);
