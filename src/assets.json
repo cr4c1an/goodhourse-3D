@@ -3,5 +3,6 @@
   "meta": "models/house_meta.json",
   "site": "models/site_web.glb",
   "houseInline": "models/house_inline.js",
-  "siteInline": "models/site_inline.js"
+  "siteInline": "models/site_inline.js",
+  "bounce": "models/bounce.js"
 }

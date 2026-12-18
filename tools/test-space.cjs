@@ -142,6 +142,11 @@ const { buildSync, transformSync } = require('esbuild');
   for (const id of [4166, 4168, 4170, 4172, 4174]) {
     onTop(find('metal_black_matte_' + id), find('fab_rug_wool_4638'));
   }
+  onTop(find('wood_walnut_2827'),find('wood_oak_2805'));
+  onTop(find('ceramic_white_2845'),find('wood_walnut_2827'));
+  onTop(find('ceramic_black_2839'),find('wood_walnut_2827'));
+  assert.ok(!box(find('grp_2817')).intersectsBox(box(find('grp_2825'))),'画册压到托盘');
+  assert.ok(!box(find('grp_2843')).intersectsBox(box(find('wood_walnut_2835'))),'蜡烛压到托盘边沿');
   for (const name of ['grp_2817', 'DEC_LIVING_BOOKS_01']) {
     let support = find('wood_oak_2805');
     for (const book of find(name).children.slice().sort((a, b) => a.position.y - b.position.y)) {

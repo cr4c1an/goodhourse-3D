@@ -264,7 +264,7 @@ vector<Irradiance> solve(int passes) {
     int count=samples.size();
     ao.resize(count);
     vector<Irradiance> base(count);
-    auto dome=fibonacci(rays),disk=fibonacci(clamp(rays/5,4,32));
+    auto dome=fibonacci(rays),disk=fibonacci(clamp(rays/5,4,64));
     // 每个半球样本保留一次命中，下几次漫反射重用传输关系，无需再遍历 BVH。
     unique_ptr<int[]> links(new int[size_t(count)*rays]);
     #pragma omp parallel for schedule(dynamic,512)
@@ -363,11 +363,13 @@ void encode(const vector<Irradiance> &result) {
     }
 
     vector<Pixel> pixels(width*width,{0,0,0,255});
+    vector<Pixel> bounce(width*width,{0,0,0,255});
     #pragma omp parallel for schedule(static)
     for (int i=0;i<int(samples.size());i++) {
         int k=texels[i],id=chart(i);
         auto [a,b]=rooms[id];
         float sum=0,occ=0,sky=0,la=0,lb=0,weight=0;
+        float indirect[4]={};
         // 双边滤波只在同一展开面内取样，保留墙脚、地毯和桌腿的接触边界。
         for (int dy=-2;dy<=2;dy++) for (int dx=-2;dx<=2;dx++) {
             int z=k+dy*width+dx;
@@ -378,6 +380,7 @@ void encode(const vector<Irradiance> &result) {
             float w=expf(-radius*.26f-14*d*d);
             const auto &e=result[j];
             sky+=w*luma(e.sky);
+            for (int c=0;c<4;c++) indirect[c]+=w*e.sun[c];
             sum+=w;
             float local=w*expf(-radius*.31f);
             occ+=local*ao[j];
@@ -385,6 +388,9 @@ void encode(const vector<Irradiance> &result) {
             lb+=local*e.lamp[b];
             weight+=local;
         }
+        // 单独保存四个方向的绝对太阳反射能量。暗处不用除以微小的天光值。
+        for (int c=0;c<4;c++) bounce[k][c]=quant(sqrtf(.5f*max(0.f,indirect[c]/sum)));
+        bounce[k][3]=255-bounce[k][3];
         pixels[k]={quant(occ/weight),quant(sqrtf(sky/sum)),
                    quant(sqrtf(.25f*la/weight)),quant(1-.64f*sqrtf(.25f*lb/weight))};
     }
@@ -395,12 +401,15 @@ void encode(const vector<Irradiance> &result) {
         for (int d:{1,-1,width,-width,width+1,width-1,1-width,-1-width}) {
             if (i+d>=0 && i+d<width*width && grid[i+d]>=0) {
                 pixels[i]=pixels[i+d];
+                bounce[i]=bounce[i+d];
                 break;
             }
         }
     }
     ofstream out("light.rgba",ios::binary);
     out.write(reinterpret_cast<const char*>(pixels.data()),pixels.size()*4);
+    ofstream directional("bounce.rgba",ios::binary);
+    directional.write(reinterpret_cast<const char*>(bounce.data()),bounce.size()*4);
 }
 
 int main(int argc,char **argv) {
@@ -414,8 +423,8 @@ int main(int argc,char **argv) {
     if (!f) return 2;
     Corner p;
     while (f.read(reinterpret_cast<char*>(&p),sizeof(p))) corners.push_back(p);
-    rays=argc>1 ? atoi(argv[1]) : 256;
-    int passes=argc>2 ? atoi(argv[2]) : 4;
+    rays=argc>1 ? atoi(argv[1]) : 768;
+    int passes=argc>2 ? atoi(argv[2]) : 5;
     for (int i=0;i<int(triangles.size());i++) {
         auto &t=triangles[i];
         shapes.push_back({t.a.p,t.b.p-t.a.p,t.c.p-t.a.p,i});

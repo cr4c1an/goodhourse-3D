@@ -2,6 +2,7 @@ import { loadProbes, polish, setProbes } from './reflections';
 import { filterSun } from './sun-shadow';
 import { refine, seams } from './upholstery';
 import { bookUV, rugUV, printFinish, shadeCloth } from './prints';
+import { paths, pavingUV, paving, damp } from './paving';
 import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './finishes';
 
 /* 建筑和陈设共享静态漫反射传输图，室内动态灯和演练灯共用固定的实时灯池。 */
@@ -18,18 +19,20 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
   HV.lighting = state;
 
   const solar = { value: new T.Vector4() };
+  const bounce = { value:null as import('three').Texture };
   const sunTint = { value: new T.Color() };
   const porch = { value: 0 };
   const live = { value: 0 };
   const shades = { value: 0 };
 
   // 顶点解码回路编号、间接光色偏和四个太阳方向的传输量。
-  // 片元仍只查一次光照图，半影不受镜头距离、灯池名额或阴影缓存影响。
+  // 常规档按顶点传递太阳反弹光，超精细档直接读每个纹素的四向照度。
   function shade(shader) {
     Object.assign(shader.uniforms, {
       daylight:sky, diffuseTint, lampLevels:levels, lampColor,
       hvPorch:porch, hvSun:solar, hvSunTint:sunTint, hvLive:live, hvShade:shades
     });
+    if (HV.perf.studio) shader.uniforms.hvBounceMap = bounce;
     shader.vertexShader = `
       attribute float roomLamp;
       attribute vec4 sunTransfer;
@@ -67,18 +70,21 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
         float shadeGain = 1.-hvShade*(1.-outdoor);
         vec3 tint = vec3(.2+.1*hvBounce.x,1.,.2+.1*hvBounce.y);
         vec3 soft = diffuseTint * daylight * (.14*ao + skyLight*7./(1.+8.6*skyLight));
-        soft += hvSunTint * (skyLight * min(hvBounce.z,1.3));
         ${HV.perf.studio ? `
+          vec4 incoming = texture2D(hvBounceMap,vUv2);
+          incoming.a = 1.-incoming.a;
+          float wallBounce = 2.*dot(incoming*incoming,hvSun);
+          soft += hvSunTint*wallBounce*(1.+.52*(1.-outdoor));
           // 天光在窗边较集中，纹理法线相对烘焙几何法线的差异决定局部明暗。
           vec3 relief = (normal-geometryNormal)*mat3(viewMatrix);
           soft *= clamp(1.+dot(relief,vec3(-.48,.68,.26)),.74,1.24);
-          soft += hvSunTint * (.18*sqrt(skyLight)*min(hvBounce.z,.6))*(1.-outdoor);
-        ` : ''}
+        ` : 'soft += hvSunTint * (skyLight * min(hvBounce.z,1.3));'}
         soft *= mix(vec3(1.),tint,.56) * shadeGain;
         vec3 lamps = lampColor * (lightPower * 1.88 + .26*sqrt(lightPower));
         irradiance = PI * (soft + lamps) * (.36+.64*sqrt(ao));
       `);
     shader.fragmentShader = `
+      ${HV.perf.studio ? 'uniform vec4 hvSun; uniform sampler2D hvBounceMap;' : ''}
       uniform float daylight;
       uniform float hvShade;
       uniform int hvLive;
@@ -169,17 +175,37 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
     return g;
   }
 
-  async function bind(house) {
+  async function readAtlas(url:string,name:string) {
     // Alpha 也是光照数据，不能让浏览器先用它乘 RGB。
-    const blob = await (await fetch(data.image)).blob();
+    const blob = await (await fetch(url)).blob();
     const image = await createImageBitmap(blob, { imageOrientation:'flipY', premultiplyAlpha:'none', colorSpaceConversion:'none' });
-    indoorLeaves(house.root);
-    await loadProbes(house);
     const atlas = new T.Texture(image);
-    atlas.name = '住宅 · 遮挡 / 天光 / 双路室内灯';
+    atlas.name = name;
     atlas.minFilter = T.LinearFilter;
     atlas.generateMipmaps = false;
     atlas.needsUpdate = true;
+    return atlas;
+  }
+
+  // file:// 下通过经典脚本读取，仅超精细档加载这张附加图。
+  async function sunlight() {
+    const script = document.createElement('script');
+    script.src = HV.assets.bounce;
+    await new Promise<void>((resolve,reject) => {
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error('太阳反弹光图集加载失败'));
+      document.head.appendChild(script);
+    });
+    bounce.value = await readAtlas(window.HVBounce,'住宅 · 四向太阳反弹光');
+  }
+
+  async function bind(house) {
+    indoorLeaves(house.root);
+    const [atlas] = await Promise.all([
+      readAtlas(data.image,'住宅 · 遮挡 / 天光 / 双路室内灯'),
+      loadProbes(house), HV.perf.studio && sunlight()
+    ]);
+    if (HV.perf.studio) paths();
     const materials = new Map(), fabric = new Map(), rugs = new Map(), grid = new Set(data.grid);
     house.root.traverse(o => {
       if (!o.isMesh) return;
@@ -206,6 +232,8 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
         o.material.userData.deck = true;
       }
       surfaceUV(o);
+      const paved = HV.perf.studio && o.material.name==='pave_WEB';
+      if (paved) pavingUV(o);
       if (HV.perf.studio && o.material.name.startsWith('book_')) bookUV(o);
       const padded = HV.perf.studio && refine(o);
       roundEdges(o);
@@ -215,19 +243,21 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
         const m = o.material.clone();
         finish(m);
         if (HV.perf.studio) printFinish(m,rug);
+        if (paved) paving(m,true);
         if (m.isMeshLambertMaterial) m.emissive.set(0);
         const matte = m.roughness >= .6 && m.metalness < .1;
         if (matte && m.isMeshPhysicalMaterial) m.clearcoat = m.sheen = 0;
         m.lightMap = atlas;
         m.onBeforeCompile = shader => {
           shade(shader);
-          shadeFinish(shader,m);
+          if (paved) damp(shader);
+          else shadeFinish(shader,m);
           if (padded) seams(shader);
           // 墙体、织物保留直射高光和织纹，粗糙表面无需再查室内环境镜面项。
           if (matte) shader.fragmentShader = shader.fragmentShader.replace(
             '#include <lights_fragment_end>', 'RE_IndirectDiffuse( irradiance, geometry, material, reflectedLight );');
         };
-        m.customProgramCacheKey = () => padded ? 'HV_Cushion' : matte ? 'HV_Matte' : 'HV_Transport';
+        m.customProgramCacheKey = () => paved ? 'HV_Stairs' : padded ? 'HV_Cushion' : matte ? 'HV_Matte' : 'HV_Transport';
         polish(m);
         variants.set(o.material, m);
       }

@@ -3,6 +3,7 @@ from pathlib import Path
 from math import isqrt
 from PIL import Image
 
-data = Path('light.rgba').read_bytes()
-size = isqrt(len(data) // 4)
-Image.frombytes('RGBA', (size, size), data).save('light.png', compress_level=7)
+for name in ('light', 'bounce'):
+    data = Path(name + '.rgba').read_bytes()
+    size = isqrt(len(data) // 4)
+    Image.frombytes('RGBA', (size, size), data).save(name + '.png', compress_level=7)

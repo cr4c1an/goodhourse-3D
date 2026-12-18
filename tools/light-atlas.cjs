@@ -62,6 +62,11 @@ function unwrap(mesh, charts) {
     chart.scale = mesh.shell ? 1 : /^(fab_|RUG|wood_)/.test(mesh.material) ? 1.75 : 1.3;
     if (/^floor/.test(mesh.material)) chart.scale = ny > .9 ? 1.6 : .25;
     if (/^metal/.test(mesh.material)) chart.scale = .85;
+    // 小物件的投影集中在家具顶面，优先把纹素分给桌板、托盘和台面。
+    if (ny>.88 && /^(wood_(oak|walnut)|stone_(marble|quartz)|ceramic_|book_)/.test(mesh.material)) chart.scale = 3.5;
+    // 地毯、坐垫与柜底的背面几乎不可见，保留间接光传输用的稀疏样本。
+    if (ny<-.85 && /^(fab_|wood_|book_|ceramic_|stone_(marble|quartz))/.test(mesh.material)) chart.scale = .48;
+    if (/^wood_WEB/.test(mesh.material)) chart.scale = .84;
     // 地基、板底和屋面不必和沙发、地板争用分辨率。
     if (/^(roof|concrete)/.test(mesh.material)) chart.scale = .52;
     if (/^slab/.test(mesh.material) && ny > .9) chart.scale = .4;
@@ -163,7 +168,8 @@ function pack(samples,passes) {
   const { size,density,charts,mapping } = JSON.parse(fs.readFileSync(out('atlas.json')));
   const lookup = fs.readFileSync(out('charts.bin'));
   const png = fs.readFileSync(out('light.png'));
-  if (png.readUInt32BE(16) !== size) throw Error('图集尺寸与坐标不匹配');
+  const sun = fs.readFileSync(out('bounce.png'));
+  if (png.readUInt32BE(16) !== size || sun.readUInt32BE(16) !== size) throw Error('图集尺寸与坐标不匹配');
   const data = {
     size,density,samples,passes, bytes:fs.statSync(path.join(ROOT,house)).size,
     lamps:require(path.join(ROOT,meta)).lamps.map(l => l.room), shell:[], grid:[], uv:{}, seams:{}
@@ -186,8 +192,9 @@ function pack(samples,passes) {
   if (sample*6 !== lookup.length) throw Error('光照数据与顶点数不匹配');
   data.image = 'data:image/png;base64,'+png.toString('base64');
   fs.writeFileSync(path.join(ROOT,'models/lightmap.js'),'window.HVLightmap = '+JSON.stringify(data)+';\n');
+  fs.writeFileSync(path.join(ROOT,'models/bounce.js'),'window.HVBounce = "data:image/png;base64,'+sun.toString('base64')+'";\n');
   console.log('models/lightmap.js',size,'px',samples,'samples',Object.keys(mapping).length,'个表面');
 }
 
-if (process.argv[2]==='pack') pack(Number(process.argv[3]) || 256,Number(process.argv[4]) || 4);
+if (process.argv[2]==='pack') pack(Number(process.argv[3]) || 768,Number(process.argv[4]) || 5);
 else prepare(Number(process.argv[2]) || 4096);
