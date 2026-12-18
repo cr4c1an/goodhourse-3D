@@ -8,7 +8,7 @@ import { tour } from './tour';
 import { shell } from './section';
 import { photovoltaic } from './photovoltaic';
 import { pump } from './service';
-import { fitFixtures } from './fixtures';
+import { fitFixtures, fitHandles } from './fixtures';
 
 /* ============================================================
    main.ts  —  场景、相机、光照、交互
@@ -344,6 +344,7 @@ export function start() {
     HV.curateHouse();
     fitFixtures(house, site);
     HV.spatial.init(house);
+    fitHandles(house);
     if (bake) return;
     HV.buildContactShadows();
     HV.residents.init();

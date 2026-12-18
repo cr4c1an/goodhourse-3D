@@ -17,6 +17,44 @@ function cylinder(r: number, h: number, y: number) {
   return new T.CylinderGeometry(r, r, h, 24).translate(0, y, 0);
 }
 
+// 把手安装在活动扇边梃上。平开窗朝室内，推拉窗装在两扇错开后的自由侧。
+export function fitHandles(house) {
+  function pull(sliding:boolean) {
+    const y = sliding ? .175 : .061, z = sliding ? .025 : .0275;
+    const r = sliding ? .012 : .009, reach = sliding ? .084 : .069;
+    const parts:T.BufferGeometry[] = [-1,1].map(s=>new T.CylinderGeometry(r*1.78,r*1.78,.008,16)
+      .rotateX(Math.PI/2).translate(0,s*y,z+.004));
+    const path = new T.CatmullRomCurve3([
+      [y,z+.006],[y,reach-.014],[y-.012,reach],[-y+.012,reach],[-y,reach-.014],[-y,z+.006]
+    ].map(([h,d])=>new T.Vector3(0,h,d)));
+    parts.push(new T.TubeGeometry(path,24,r,8));
+    return merge(parts);
+  }
+  const short = pull(false), tall = pull(true);
+  for (const w of house.windows) {
+    const sliding = w.kind==='slide';
+    let handle:T.Mesh;
+    (w.hinge || w.panel).traverse(o=>{
+      if (o.material?.name==='metalLight_WEB') handle = o;
+    });
+    if (!handle) continue;
+    if (sliding && !w.delta) {
+      const moving = house.windows.find(a=>a.delta && a.panel.parent===w.panel.parent);
+      moving.panel.add(handle);
+    }
+    const panel = handle.parent;
+    const center = panel.getWorldPosition(new T.Vector3());
+    const axis = new T.Vector3(0,0,1).transformDirection(panel.matrixWorld);
+    const side = sliding ? Math.sign(panel.position.z) : center.dot(axis)>0 ? -1 : 1;
+    const uprights = panel.children.filter((o:T.Mesh<T.BufferGeometry,T.Material>)=>o.material?.name==='metal_WEB' &&
+      Math.abs(o.position.y)<.01);
+    const x = uprights.map(o=>o.position.x);
+    handle.position.set(sliding && side<0 ? Math.max(...x) : Math.min(...x),-.02,0);
+    handle.rotation.y = side<0 ? Math.PI : 0;
+    handle.geometry = sliding ? tall : short;
+  }
+}
+
 function fireEquipment(component, find, lawn: number) {
   // 精简版 GLB 的消火栓只剩顶盖。沿用其构件节点，补齐地脚至盖底的外形。
   const { obj, data } = component('HVC009');

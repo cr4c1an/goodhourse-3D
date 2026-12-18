@@ -54,6 +54,7 @@ const { buildSync, transformSync } = require('esbuild');
   mod.exports.fitFixtures(HV.house, site);
   const s = HV.spatial, p = s.points;
   s.init(HV.house);
+  mod.exports.fitHandles(HV.house);
   // 光照映射基于修正后的网格。弯管、楼梯等构件的顶点数会与原始 GLB 不同。
   require('../models/lightmap.js');
   const lighting = buildSync({
@@ -89,6 +90,20 @@ const { buildSync, transformSync } = require('esbuild');
   }
   const lawn = site.getObjectByName('SITE_lawn_right'), paving = site.getObjectByName('CTX_FORECOURT');
   assert.ok(!site.getObjectByName('CTX_NUMBER') || site.getObjectByName('CTX_PIER_L'));
+  let handles=0;
+  for (const w of HV.house.windows) {
+    (w.panel || w.hinge).traverse(o=>{
+      if (o.material?.name!=='metalLight_WEB') return;
+      if (w.panel) assert.notEqual(w.delta,0,'把手必须跟随活动扇');
+      const frame = o.parent.children.find(m=>m.material?.name==='metal_WEB' &&
+        Math.abs(m.position.x-o.position.x)<.001 && m.position.y===0);
+      const a = box(o), b = box(frame);
+      const gap = Math.max(...a.min.clone().sub(b.max).toArray(),...b.min.clone().sub(a.max).toArray());
+      touch(gap,0,'窗把手 '+o.name);
+      handles++;
+    });
+  }
+  assert.equal(handles,16);
   onTop(find('HydrantBody'), lawn);
   onTop(find('mesh_6210'), find('HydrantBody'));
   assert.equal(find('HydrantBody').userData.comp.type, 'hydrant');
