@@ -10,7 +10,7 @@ async function bake() {
   require('./bundle').bundle();
   const { browser, page, errs } = await openPage(720,480);
   try {
-    await page.goto(pathToFileURL(path.join(ROOT,'index.html')).href+'?quality=high&probes=1');
+    await page.goto(pathToFileURL(path.join(ROOT,'index.html')).href+'?quality=studio&probes=1');
     await page.evaluate(() => HV.ready);
     await page.waitForSelector('#loading',{ state:'hidden' });
     const image = await page.evaluate(zones => {
@@ -63,6 +63,7 @@ async function bake() {
         renderer.shadowMap.needsUpdate = false;
         for (let i=0; i<zones.length; i++) {
           HV.house.root.visible = i!==0;
+          if (i===0) HV.planar?.update(camera); // 取消首帧的平面倒影，探针不递归。
           camera.position.fromArray(zones[i]);
           camera.updateMatrixWorld();
           HV.batches.update(camera);

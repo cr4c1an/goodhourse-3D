@@ -369,6 +369,10 @@ export function fitFixtures(house, site: T.Group) {
   fireEquipment(component, find, lawn);
   if (HV.perf.studio) equipment(component, find);
   yard(find, site, lawn);
+  // 东侧屋面板原来穿出白色顶棚 15 mm。上表面、水箱和屋顶收边保持原位。
+  const roof = find('mesh_1485');
+  extendBase(roof, bounds(find('mesh_1489')).min.y+.01);
+  roof.updateMatrixWorld(true);
   mounts(house, component, find);
   plumbing(find, component);
   openSink(find);

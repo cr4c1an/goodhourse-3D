@@ -1,5 +1,5 @@
 // 住宅离线漫反射传输。只处理固定表面，太阳直射和运动物体仍由 WebGL 计算。
-// g++ -std=c++17 -O3 -fopenmp bake.cpp -o bake && OMP_NUM_THREADS=16 ./bake 256 4
+// g++ -std=c++17 -O3 -fopenmp bake.cpp -o bake && OMP_NUM_THREADS=16 ./bake 768 5
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -146,10 +146,13 @@ struct Sample {
     float phase;
 };
 struct Irradiance {
-    V sky{};
+    // 能量按方向和回路独立求解，另用两组 RGB 追踪自然光和室内灯的反射色。
+    V sky{}, solar{}, artificial{};
     float lamp[circuits]={},sun[4]={};
     void add(const Irradiance &b,float s) {
         sky=sky+b.sky*s;
+        solar=solar+b.solar*s;
+        artificial=artificial+b.artificial*s;
         for (int i=0;i<4;i++) sun[i]+=b.sun[i]*s;
         for (int i=0;i<circuits;i++) lamp[i]+=b.lamp[i]*s;
     }
@@ -241,11 +244,16 @@ void direct(const Sample &s,Irradiance &e,const vector<V> &disk) {
             V wi=d+a*v.x+b*v.y;
             if (trace<true>(s.p,unit(wi),sqrtf(dot(wi,wi))-.002f).id<0) lit++;
         }
-        e.lamp[int(l.room)]+=value*lit/disk.size();
+        float light=value*lit/disk.size();
+        e.lamp[int(l.room)]+=light;
+        e.artificial=e.artificial+V{light,light,light};
     }
     for (int i=0;i<4;i++) {
         float k=dot(s.n,sun[i]);
-        if (k>0 && trace<true>(s.p,sun[i],40).id<0) e.sun[i]=k;
+        if (k>0 && trace<true>(s.p,sun[i],40).id<0) {
+            e.sun[i]=k;
+            e.solar=e.solar+V{k,k,k}*.25f;
+        }
     }
 }
 vector<V> fibonacci(int n) {
@@ -304,6 +312,8 @@ vector<Irradiance> solve(int passes) {
         for (int i=0;i<count;i++) {
             V rho=triangles[samples[i].id].diffuse;
             result[i].sky=result[i].sky*rho;
+            result[i].solar=result[i].solar*rho;
+            result[i].artificial=result[i].artificial*rho;
             float reflectance=luma(rho);
             for (auto &k:result[i].lamp) k*=reflectance;
             for (auto &k:result[i].sun) k*=reflectance;
@@ -321,7 +331,10 @@ vector<Irradiance> solve(int passes) {
         report("bounce",start);
     }
     // 只保存太阳的漫反射，直射光由实时太阳和动态阴影提供。
-    for (int i=0;i<count;i++) for (int k=0;k<4;k++) result[i].sun[k]-=base[i].sun[k];
+    for (int i=0;i<count;i++) {
+        for (int k=0;k<4;k++) result[i].sun[k]-=base[i].sun[k];
+        result[i].solar=result[i].solar-base[i].solar;
+    }
     return result;
 }
 
@@ -364,12 +377,14 @@ void encode(const vector<Irradiance> &result) {
 
     vector<Pixel> pixels(width*width,{0,0,0,255});
     vector<Pixel> bounce(width*width,{0,0,0,255});
+    vector<Pixel> chroma(width*width,{128,128,128,128});
     #pragma omp parallel for schedule(static)
     for (int i=0;i<int(samples.size());i++) {
         int k=texels[i],id=chart(i);
         auto [a,b]=rooms[id];
         float sum=0,occ=0,sky=0,la=0,lb=0,weight=0;
         float indirect[4]={};
+        V ambient{},artificial{};
         // 双边滤波只在同一展开面内取样，保留墙脚、地毯和桌腿的接触边界。
         for (int dy=-2;dy<=2;dy++) for (int dx=-2;dx<=2;dx++) {
             int z=k+dy*width+dx;
@@ -380,6 +395,8 @@ void encode(const vector<Irradiance> &result) {
             float w=expf(-radius*.26f-14*d*d);
             const auto &e=result[j];
             sky+=w*luma(e.sky);
+            ambient=ambient+(e.sky+e.solar)*w;
+            artificial=artificial+e.artificial*w;
             for (int c=0;c<4;c++) indirect[c]+=w*e.sun[c];
             sum+=w;
             float local=w*expf(-radius*.31f);
@@ -391,6 +408,13 @@ void encode(const vector<Irradiance> &result) {
         // 单独保存四个方向的绝对太阳反射能量。暗处不用除以微小的天光值。
         for (int c=0;c<4;c++) bounce[k][c]=quant(sqrtf(.5f*max(0.f,indirect[c]/sum)));
         bounce[k][3]=255-bounce[k][3];
+        // 保存红、蓝相对亮度的色差，绿色由亮度恒等式还原。暗处让噪声趋向中性。
+        auto tone=[sum](V c,float channel) {
+            float y=luma(c);
+            return quant((128+56*clamp((channel-y)/(y+.012f*sum),-1.f,1.4f))/255.f);
+        };
+        chroma[k]={tone(ambient,ambient.x),tone(ambient,ambient.z),
+                   tone(artificial,artificial.x),tone(artificial,artificial.z)};
         pixels[k]={quant(occ/weight),quant(sqrtf(sky/sum)),
                    quant(sqrtf(.25f*la/weight)),quant(1-.64f*sqrtf(.25f*lb/weight))};
     }
@@ -402,6 +426,7 @@ void encode(const vector<Irradiance> &result) {
             if (i+d>=0 && i+d<width*width && grid[i+d]>=0) {
                 pixels[i]=pixels[i+d];
                 bounce[i]=bounce[i+d];
+                chroma[i]=chroma[i+d];
                 break;
             }
         }
@@ -410,6 +435,8 @@ void encode(const vector<Irradiance> &result) {
     out.write(reinterpret_cast<const char*>(pixels.data()),pixels.size()*4);
     ofstream directional("bounce.rgba",ios::binary);
     directional.write(reinterpret_cast<const char*>(bounce.data()),bounce.size()*4);
+    ofstream tint("chroma.rgba",ios::binary);
+    tint.write(reinterpret_cast<const char*>(chroma.data()),chroma.size()*4);
 }
 
 int main(int argc,char **argv) {

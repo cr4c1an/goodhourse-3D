@@ -24,6 +24,7 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
 
   const solar = { value: new T.Vector4() };
   const bounce = { value:null as import('three').Texture };
+  const chroma = { value:null as import('three').Texture };
   const sunTint = { value: new T.Color() };
   const porch = { value: 0 };
   const live = { value: 0 };
@@ -36,7 +37,7 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
       daylight:sky, diffuseTint, lampLevels:levels, lampColor,
       hvPorch:porch, hvSun:solar, hvSunTint:sunTint, hvLive:live, hvShade:shades
     });
-    if (HV.perf.studio) shader.uniforms.hvBounceMap = bounce;
+    if (HV.perf.studio) Object.assign(shader.uniforms,{hvBounceMap:bounce,hvChroma:chroma});
     shader.vertexShader = `
       attribute float roomLamp;
       attribute vec4 sunTransfer;
@@ -72,23 +73,36 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
         float skyLight = energy.x;
         float outdoor = smoothstep(.19,.54,skyLight);
         float shadeGain = 1.-hvShade*(1.-outdoor);
-        vec3 tint = vec3(.2+.1*hvBounce.x,1.,.2+.1*hvBounce.y);
+        vec3 lamps = lampColor * (lightPower * 1.88 + .26*sqrt(lightPower));
         vec3 soft = diffuseTint * daylight * (.14*ao + skyLight*7./(1.+8.6*skyLight));
         ${HV.perf.studio ? `
+          vec4 bleed = (texture2D(hvChroma,vUv2)*255.-128.)/56.;
           vec4 incoming = texture2D(hvBounceMap,vUv2);
           incoming.a = 1.-incoming.a;
           float wallBounce = 2.*dot(incoming*incoming,hvSun);
           soft += hvSunTint*wallBounce*(1.+.52*(1.-outdoor));
+          soft *= hvBleed(bleed.rg*.83);
+          lamps *= hvBleed(bleed.ba*.79);
           // 天光在窗边较集中，纹理法线相对烘焙几何法线的差异决定局部明暗。
           vec3 relief = (normal-geometryNormal)*mat3(viewMatrix);
           soft *= clamp(1.+dot(relief,vec3(-.48,.68,.26)),.74,1.24);
-        ` : 'soft += hvSunTint * (skyLight * min(hvBounce.z,1.3));'}
-        soft *= mix(vec3(1.),tint,.56) * shadeGain;
-        vec3 lamps = lampColor * (lightPower * 1.88 + .26*sqrt(lightPower));
+        ` : `
+          vec3 tint = vec3(.2+.1*hvBounce.x,1.,.2+.1*hvBounce.y);
+          soft += hvSunTint * (skyLight * min(hvBounce.z,1.3));
+          soft *= mix(vec3(1.),tint,.56);
+        `}
+        soft *= shadeGain;
         irradiance = PI * (soft + lamps) * (.36+.64*sqrt(ao));
       `);
     shader.fragmentShader = `
-      ${HV.perf.studio ? 'uniform vec4 hvSun; uniform sampler2D hvBounceMap;' : ''}
+      ${HV.perf.studio ? `
+        uniform vec4 hvSun;
+        uniform sampler2D hvBounceMap,hvChroma;
+        // 反射色只影响色度。回路功率、时刻和遮阳仍在每帧单独计算。
+        vec3 hvBleed(vec2 rb) {
+          return 1.+vec3(rb.x,-dot(rb,vec2(.22,.08))/.7,rb.y);
+        }
+      ` : ''}
       uniform float daylight;
       uniform float hvShade;
       uniform int hvLive;
@@ -192,7 +206,7 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
     return atlas;
   }
 
-  // file:// 下通过经典脚本读取，仅超精细档加载这张附加图。
+  // file:// 下通过经典脚本读取，仅超精细档加载两张附加图。
   async function sunlight() {
     const script = document.createElement('script');
     script.src = HV.assets.bounce;
@@ -201,7 +215,10 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
       script.onerror = () => reject(new Error('太阳反弹光图集加载失败'));
       document.head.appendChild(script);
     });
-    bounce.value = await readAtlas(window.HVBounce,'住宅 · 四向太阳反弹光');
+    [bounce.value,chroma.value] = await Promise.all([
+      readAtlas(window.HVBounce.sun,'住宅 · 四向太阳反弹光'),
+      readAtlas(window.HVBounce.chroma,'住宅 · 自然光与室内灯反射色')
+    ]);
   }
 
   async function bind(house) {

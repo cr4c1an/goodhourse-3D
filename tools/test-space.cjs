@@ -120,7 +120,8 @@ const { buildSync, transformSync } = require('esbuild');
   onTop(find('mesh_1813'), find('TankBase'));
   touch(box(match('HVC010')).max.x, box(find('mesh_0389')).min.x, '应急灯背板');
   touch(box(match('HVC005')).max.z, box(find('mesh_0363')).min.z, '可燃气体探测器背板');
-  ['0443', '0435', '0445', '1489', '1485'].forEach((id, i) => {
+  assert.ok(box(find('mesh_1485')).min.y>box(find('mesh_1489')).min.y,'主卧白色顶棚应露在屋面板下方');
+  ['0443', '0435', '0445', '1489', '1489'].forEach((id, i) => {
     const smoke = box(match('HVC00' + i));
     touch(smoke.max.y, box(find('mesh_' + id)).min.y, '烟感 ' + i);
     assert.ok(HV.house.lamps.every(l => !box(l.group).intersectsBox(smoke)));
@@ -141,10 +142,10 @@ const { buildSync, transformSync } = require('esbuild');
   assert.ok(box(find('wood_oak_v_5200')).min.x >= box(find('wood_oak_v_5198')).max.x-.001);
   assert.equal(find('DEC_DINING_PENDANT_01').parent.name, 'FURN1');
   onTop(find('mesh_2661'), find('metal_black_matte_4134'));
-  // 使用实际楼板底面，6.95 m 的水平剖面只保留二层较低处的两个吊点。
+  // 白色顶棚底面统一在 6.955 m。剖到板下时不留下东侧原有的两个吊点。
   const mounts = find('LampMounts');
   const pendant = find('DEC_DINING_PENDANT_01');
-  for (const [height, count, sensors] of [[2.5,0,0], [3.4,0,0], [3.45,5,3], [6.9,5,3], [6.95,7,4], [7,12,5]]) {
+  for (const [height, count, sensors] of [[2.5,0,0], [3.4,0,0], [3.45,5,3], [6.9,5,3], [6.95,5,3], [6.96,12,5], [7,12,5]]) {
     HV.house.updateMounts(p => p.y > height);
     assert.equal(mounts.count, count);
     assert.equal(HV.house.lamps.filter(l => l.group.visible).length, count);

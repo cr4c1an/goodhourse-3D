@@ -169,7 +169,10 @@ function pack(samples,passes) {
   const lookup = fs.readFileSync(out('charts.bin'));
   const png = fs.readFileSync(out('light.png'));
   const sun = fs.readFileSync(out('bounce.png'));
-  if (png.readUInt32BE(16) !== size || sun.readUInt32BE(16) !== size) throw Error('图集尺寸与坐标不匹配');
+  const chroma = fs.readFileSync(out('chroma.png'));
+  for (const img of [png,sun,chroma]) {
+    if (img.readUInt32BE(16)!==size || img.readUInt32BE(20)!==size) throw Error('图集尺寸与坐标不匹配');
+  }
   const data = {
     size,density,samples,passes, bytes:fs.statSync(path.join(ROOT,house)).size,
     lamps:require(path.join(ROOT,meta)).lamps.map(l => l.room), shell:[], grid:[], uv:{}, seams:{}
@@ -192,7 +195,8 @@ function pack(samples,passes) {
   if (sample*6 !== lookup.length) throw Error('光照数据与顶点数不匹配');
   data.image = 'data:image/png;base64,'+png.toString('base64');
   fs.writeFileSync(path.join(ROOT,'models/lightmap.js'),'window.HVLightmap = '+JSON.stringify(data)+';\n');
-  fs.writeFileSync(path.join(ROOT,'models/bounce.js'),'window.HVBounce = "data:image/png;base64,'+sun.toString('base64')+'";\n');
+  const extra = {sun:'data:image/png;base64,'+sun.toString('base64'),chroma:'data:image/png;base64,'+chroma.toString('base64')};
+  fs.writeFileSync(path.join(ROOT,'models/bounce.js'),'window.HVBounce = '+JSON.stringify(extra)+';\n');
   console.log('models/lightmap.js',size,'px',samples,'samples',Object.keys(mapping).length,'个表面');
 }
 

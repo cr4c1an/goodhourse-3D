@@ -72,10 +72,13 @@ assert.equal(png.readUInt32BE(16), baked.size);
 assert.equal(png.readUInt32BE(20), baked.size);
 assert.equal(png[25], 6, '光照图必须保留第二路灯光使用的透明度通道');
 const bounce = fs.readFileSync(path.join(ROOT,files.bounce),'utf8');
-const image = Buffer.from(bounce.slice(bounce.indexOf('base64,')+7,-3),'base64');
-assert.equal(image.readUInt32BE(16),baked.size);
-assert.equal(image.readUInt32BE(20),baked.size);
-assert.equal(image[25],6,'反弹光图集必须保留四个太阳方向');
+const extra = JSON.parse(bounce.split(' = ')[1].trim().slice(0,-1));
+for (const url of [extra.sun, extra.chroma]) {
+  const image = Buffer.from(url.split(',')[1],'base64');
+  assert.equal(image.readUInt32BE(16),baked.size);
+  assert.equal(image.readUInt32BE(20),baked.size);
+  assert.equal(image[25],6,'日照和反射色必须保留各自的四个通道');
+}
 const probes = require('../src/probes.json');
 assert.equal(probes.length, 12);
 for (const zone of probes) assert.ok(zone.length === 7 && zone[6] >= -1 && zone[6] < baked.lamps.length);
