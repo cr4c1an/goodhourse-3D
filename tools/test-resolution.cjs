@@ -76,6 +76,21 @@ assert.equal(studio(100,16.667),1680);
 assert.equal(view('?quality=studio',3)(620,16.667),3840);
 assert.equal(view('?quality=studio&adaptive=0')(500,50),1920);
 assert.equal(view('?quality=studio',1,'',false).HV.perf.mode,'ultra');
+// 估算反射尺寸只依赖机位与画布，直接测边界即可，不分配 4K 显存。
+const planar = transformSync(fs.readFileSync(ROOT+'/src/planar.ts','utf8'),{loader:'ts',format:'cjs'});
+const ctx = {module:{exports:{}},require};
+runInNewContext(planar.code,ctx);
+const reflection = ctx.module.exports.reflectionSize;
+assert.equal(reflection(1,1750,2160,1024),2048);
+assert.equal(reflection(2,1370,1440,2048),2048);
+assert.equal(reflection(2,1370,1440,1024),1024);
+assert.equal(reflection(3,2700,1080,0),512);
+assert.equal(reflection(3,4100,2160,0),1024);
+assert.equal(reflection(4,635,1080,1024),512);
+assert.equal(reflection(4,813,1080,512),512);
+assert.equal(reflection(4,890,1080,512),1024);
+assert.equal(reflection(5,1820,1440,1024),1024);
+
 const high = view('?quality=high');
 assert.equal(high(160, 16.667), 1920);
 assert.equal(high(180, 33.333), 1536);

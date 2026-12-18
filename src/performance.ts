@@ -141,7 +141,7 @@
         '动态灯 ' + HV.lighting.active + ' / ' + q.lights + '    烘焙 ' + HV.lighting.bound + ' 件',
         '树木 近 / 中 / 远    ' + (HV.treeCounts || []).join(' / '),
         ...(perf.studio ? ['反射 ' + ['探针','镜面','池水','地板','窗玻璃','前庭积水'][HV.planar.type] +
-          ' · 累计更新 ' + HV.planar.count + ' 次'] : []),
+          (HV.planar.size ? ' ' + HV.planar.size + '²' : '') + ' · 累计更新 ' + HV.planar.count + ' 次'] : []),
         '按 P 或点击 FPS 收起'
       ].join('\n');
     }
