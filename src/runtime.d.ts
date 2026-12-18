@@ -20,6 +20,7 @@ interface HousingRuntime {
   contactShadows: import('three').InstancedMesh[];
   guide: ReturnType<typeof import('./tour').tour>;
   pump: ReturnType<typeof import('./service').pump>;
+  planar?: ReturnType<typeof import('./planar').createPlanar>;
   pv: ReturnType<typeof import('./photovoltaic').photovoltaic>;
   advance(dt: number): void;
   layers: { roof: boolean; cut: boolean; f2: boolean; labels: boolean };

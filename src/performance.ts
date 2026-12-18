@@ -31,7 +31,7 @@
 
   const perf = HV.perf = {
     mode, studio: false, aa: '', configure, resize, frame, render, prepare, moving: false, scale: 1,
-    shadowPasses: 0, shadowSize: 0, depth: { value: null }, sunRadius: { value: new T.Vector2() }, invalidate, calls: 0, fps: 0, p95: 0
+    revision: 0, shadowPasses: 0, shadowSize: 0, depth: { value: null }, sunRadius: { value: new T.Vector2() }, invalidate, calls: 0, fps: 0, p95: 0
   };
   let q, renderer, post, ratio = 0, lastMove = -1000;
   let pending = true, lastShadow = -1000, last = 0, elapsed = 0, frames = [];
@@ -150,6 +150,7 @@
   const targets = new Map<number, import('three').WebGLRenderTarget>();
   let changedAt = -1000, burst = 0;
   function invalidate() {
+    perf.revision++;
     const now = performance.now();
     if (now - changedAt > 230) burst = 0;
     if (now - changedAt > 5) burst++;

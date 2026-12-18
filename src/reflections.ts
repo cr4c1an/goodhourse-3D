@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { filterSun } from './sun-shadow';
+import { usePlanar } from './planar';
 import zones from './probes.json';
 
 // 每个探针的中心、包围盒半长和控制灯号均在 probes.json，以米为单位。
@@ -79,10 +80,18 @@ export function polish(m) {
       !/^(floor|stone_(marble|quartz)|metal_|mirror|ceramic_|wood_(oak|walnut)|screen_tv)/.test(m.name)) return;
   const metal = m.metalness > .2;
   const floor = m.name.startsWith('floor');
+  const mirror = HV.perf.studio && m.name==='mirror_WEB';
   const before = m.onBeforeCompile;
   m.onBeforeCompile = shader => {
     before(shader);
     useProbe(shader);
+    if (HV.perf.studio && (floor || mirror)) usePlanar(shader);
+    if (mirror) shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>',`
+      if (hvKind==1 && hvDistance(hvP)<.01) {
+        outgoingLight = hvPlanar(hvP,vec2(0.),.3)*vec3(.89,.94,.93)+outgoingLight*.035;
+      }
+      #include <output_fragment>
+    `);
     shader.fragmentShader = shader.fragmentShader.replace(
       'radiance += getIBLRadiance( geometry.viewDir, geometry.normal, material.roughness );', `
         vec3 viewRay = reflect(-geometry.viewDir, geometry.normal);
@@ -97,12 +106,20 @@ export function polish(m) {
             if (z<.92) room = mix(hvRead(3-id,hvP,ray,blur),room,.5+.5*smoothstep(0.,.92,z));
           }
         ` : ''}
+        ${floor && HV.perf.studio ? `
+          if (hvKind==3 && hvDistance(hvP)<.006) {
+            vec3 ns = inverseTransformDirection(geometry.normal,viewMatrix);
+            vec2 bump = ns.xz*vec2(-.013,-.017);
+            vec3 live = hvPlanar(hvP,bump,material.roughness*8.8);
+            room = mix(room,live*.55,.88);
+          }
+        ` : ''}
         radiance += room * mix(4.25,1.45,metalnessFactor);
         ${metal ? 'radiance += getIBLRadiance(geometry.viewDir,geometry.normal,material.roughness)*(.54*metalnessFactor);' : ''}
       `).replace('clearcoatRadiance += getIBLRadiance( geometry.viewDir, geometry.clearcoatNormal, material.clearcoatRoughness );',
         'clearcoatRadiance += radiance * .45;');
   };
-  m.customProgramCacheKey = () => floor ? 'HV_Floor' : metal ? 'HV_Metal' : 'HV_Polish';
+  m.customProgramCacheKey = () => mirror ? 'HV_Mirror' : floor ? 'HV_Floor' : metal ? 'HV_Metal' : 'HV_Polish';
 }
 
 function glazing(m: T.Material) {
@@ -111,6 +128,7 @@ function glazing(m: T.Material) {
   const glass = new T.MeshBasicMaterial({ name:m.name, transparent:true, depthWrite:false, side:m.side });
   glass.onBeforeCompile = shader => {
     useProbe(shader);
+    if (HV.perf.studio) usePlanar(shader);
     Object.assign(shader.uniforms, {
       hvSunDir:HV.app.skyUniforms.sunDir, hvSunPower:HV.app.skyUniforms.sunPower,
       hvSunColor:HV.app.skyUniforms.sunColor,
@@ -132,6 +150,12 @@ function glazing(m: T.Material) {
       vec3 image = vec3(0.);
       if (hvInside<1.) image += hvRead(0,hvP,r,blur)*(1.-hvInside)*1.65;
       if (hvInside>0.) image += hvRead(hvRoom(hvP),hvP,r,blur)*hvInside;
+      ${HV.perf.studio ? `
+        if (hvKind==4 && abs(dot(hvPlane.xyz,n))>.999 && hvDistance(hvP)<.09) {
+          vec3 outside = hvPlanar(hvP,vec2(0.),.65+hvHaze*8.);
+          image = mix(image,outside, .89*(1.-hvInside));
+        }
+      ` : ''}
       float sunDot = max(0.,dot(hvSunDir,r));
       float glint = (1.-hvInside) * hvSunPower * pow(sunDot,350.);
       float brightness = hvAmbient.g;
@@ -153,6 +177,7 @@ function poolWater() {
   const m = new T.MeshLambertMaterial({name:'PBR_WATER',transparent:true,depthWrite:false,color:0x338e92});
   m.onBeforeCompile = shader => {
     useProbe(shader);
+    if (HV.perf.studio) usePlanar(shader);
     filterSun(shader);
     Object.assign(shader.uniforms,{
       hvSunDir:sky.sunDir, hvSunPower:sky.sunPower, hvSunColor:sky.sunColor,
@@ -176,7 +201,15 @@ function poolWater() {
       float sun = smoothstep(.0,.035,reflectedLight.directDiffuse.g);
       float spark = sun * hvSunPower * pow(max(0.,dot(ray,hvSunDir)),520.);
       vec3 pool = outgoingLight*(1.+.16*wave.z*wave.w)+vec3(.01,.085,.10)*hvAmbient;
-      outgoingLight = mix(pool,hvRead(11,hvP,ray,.6+hvRain)*1.45,f)+hvSunColor*spark*6.;
+      vec3 reflected = hvRead(11,hvP,ray,.6+hvRain)*1.45;
+      ${HV.perf.studio ? `
+        if (hvKind==2) {
+          vec2 waveUV = -wn.xz*(.24+.19*(1.-f));
+          reflected = hvPlanar(hvP,waveUV,.75+hvRain);
+          f = .16+.82*pow(1.-clamp(dot(wn,view),0.,1.),3.);
+        }
+      ` : ''}
+      outgoingLight = mix(pool,reflected,f)+hvSunColor*spark*6.;
       diffuseColor.a = min(1.,.68+.45*f+spark);
       #include <output_fragment>
     `);

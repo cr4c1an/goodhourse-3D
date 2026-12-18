@@ -1,5 +1,6 @@
 import { atmosphere } from './sky';
 import { createStudio } from './studio';
+import { createPlanar } from './planar';
 import { benchmark } from './benchmark';
 import { smartHome } from './smart-home';
 import { inspector } from './inspector';
@@ -297,9 +298,11 @@ export function start() {
 
     HV.perf.frame(camera);
     HV.batches.update(camera);
+    const reflected = HV.planar ? HV.planar.update(camera) : 0;
     HV.updateTrees(camera);
     HV.batches.culling.update(camera);
     HV.perf.render(scene, camera);
+    HV.perf.calls += reflected;
     HV.batches.culling.restore();
     if (pendingMove) updateHover(pendingMove);
 
@@ -358,6 +361,7 @@ export function start() {
     HV.walk = HV.createWalk(function () { camTween = null; clearHover(); });
     HV.ui.init();
     HV.inspector = inspector(building);
+    if (HV.perf.studio) HV.planar = createPlanar();
     HV.guide = tour();
     HV.benchmark = benchmark();
     HV.applyLayers();
