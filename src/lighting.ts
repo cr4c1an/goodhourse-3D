@@ -66,6 +66,12 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
         vec3 tint = vec3(.2+.1*hvBounce.x,1.,.2+.1*hvBounce.y);
         vec3 soft = diffuseTint * daylight * (.14*ao + skyLight*7./(1.+8.6*skyLight));
         soft += hvSunTint * (skyLight * min(hvBounce.z,1.3));
+        ${HV.perf.studio ? `
+          // 天光在窗边较集中，纹理法线相对烘焙几何法线的差异决定局部明暗。
+          vec3 relief = (normal-geometryNormal)*mat3(viewMatrix);
+          soft *= clamp(1.+dot(relief,vec3(-.48,.68,.26)),.74,1.24);
+          soft += hvSunTint * (.18*sqrt(skyLight)*min(hvBounce.z,.6))*(1.-outdoor);
+        ` : ''}
         soft *= mix(vec3(1.),tint,.56) * shadeGain;
         vec3 lamps = lampColor * (lightPower * 1.88 + .26*sqrt(lightPower));
         irradiance = PI * (soft + lamps) * (.36+.64*sqrt(ao));
@@ -322,6 +328,11 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
     ambient.intensity *= .82 - .35 * day;
     diffuseTint.value.setHex(0x9fbde8).lerp(neutral,day).lerp(hemi.color,.16);
     sky.value = .155 + .845 * day;
+    if (HV.perf.studio) {
+      sky.value += .092*(1-day);
+      hemi.intensity *= 1+.52*(1-day);
+      ambient.intensity *= 1+.24*(1-day);
+    }
     const dir = sun.position.clone().normalize(), basis = solar.value;
     const high = T.MathUtils.smoothstep(dir.y,.52,.95);
     const side = Math.max(.001,Math.abs(dir.x)+Math.max(0,dir.z));
@@ -340,6 +351,7 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
     const inside = 1 - T.MathUtils.smoothstep(edge,-.55,1.3);
     const twilight = 1 - HV.app.skyUniforms.daylight.value;
     renderer.toneMappingExposure = .75 + inside*.5 + twilight*.13;
+    if (HV.perf.studio) renderer.toneMappingExposure += .066*inside*(1-twilight) + .29*twilight*(1-inside);
     porch.value = HV.house.porchLights.some(l => l.visible) ? Math.max(0,1 - (1-twilight)/.23) : 0;
     shades.value = .61 * HV.themes.comfort.blinds[0].k;
     // 全屋调色开关共用一个色温，局部实时灯和烘焙层必须同色。
@@ -367,7 +379,7 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
       levels.value[i] = !HV.layers.f2 && l.world.y > 4 ? 0 : k;
       for (const m of l.accents) {
         m.emissive.copy(lampColor.value);
-        m.emissiveIntensity = levels.value[i];
+        m.emissiveIntensity = levels.value[i] * (HV.perf.studio ? (m.name.startsWith('lamp_bulb') ? 3.4 : 1.55) : 1);
       }
       if (!nearby || k < .01 || !l.group.visible || !l.group.parent.visible || HV.inspector.clipped(l.world)) return;
       const d2 = pos.distanceToSquared(l.world);

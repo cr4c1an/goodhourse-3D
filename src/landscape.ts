@@ -48,6 +48,7 @@ export function leafLight(m: T.Material, crown: boolean) {
       float wrap = max(0.,dot(outward,leafSun)*.78+.22);
       float openness = .76+.24*outward.y;
       vec3 light = (.052+leafDay*.73)*vec3(.92,.93,1.11)*openness;
+      ${HV.perf.studio ? 'light += (1.-leafDay)*vec3(.033,.059,.097)*openness;' : ''}
       light += leafTint*leafPower*(.81*wrap + vec3(.62,.47,.21)*back*back*openness);
       vColor.xyz *= light;
     `);
@@ -119,6 +120,7 @@ export function turf() {
       `)
       .replace('#include <output_fragment>',`
         outgoingLight += vec3(.18,.22,.23)*diffuseColor.rgb*skyFill;
+        ${HV.perf.studio ? 'outgoingLight += diffuseColor.rgb*vec3(.025,.045,.08)*(1.-skyFill);' : ''}
         #include <output_fragment>
       `);
   };
@@ -379,7 +381,8 @@ function lamps(scene: T.Scene, shade: T.Texture) {
   floor.name = 'GardenLightPools';
   const m = new T.Matrix4();
   spots.forEach(([x, y, z, size], i) => {
-    floor.setMatrixAt(i, m.makeScale(size, 1, size).setPosition(x, y, z));
+    const width = HV.perf.studio ? size*1.26 : size;
+    floor.setMatrixAt(i, m.makeScale(width, 1, width).setPosition(x, y, z));
   });
   // 门廊筒灯和地上的暖光跟随同一处吊点，庭院灯不受屋顶图层影响。
   const center = new T.Vector3();
@@ -409,7 +412,7 @@ export function landscape(scene: T.Scene, contact: Contact[], leaves: T.Texture,
     forest.color.copy(twilight);
     lights.visible = day < .23;
     const k = Math.max(0, 1 - day / .23);
-    lights.material.opacity = .32 * k;
+    lights.material.opacity = (HV.perf.studio ? .19 : .32) * k;
     for (const bulb of bulbs) bulb.emissiveIntensity = .18 + 2.1 * k;
   };
 }

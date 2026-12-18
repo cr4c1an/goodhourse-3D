@@ -63,11 +63,22 @@ export function atmosphere() {
         float d = max(dot(view, sunDir), 0.);
         vec2 uv = .13 * view.xz / (.095 + h) + vec2(.037,.008) * hour;
         vec3 noise = texture2D(cloudAtlas,uv).rgb;
+        ${HV.perf.studio ? `
+          vec3 fine = texture2D(cloudAtlas,uv*3.74-vec2(.021,.004)*hour).rgb;
+          vec3 wisps = texture2D(cloudAtlas,uv*9.2+vec2(.014,.002)*hour).rgb;
+          noise += (fine-.5)*.29+(wisps-.5)*.085;
+          col *= mix(vec3(1.),vec3(.71,.88,1.07),daylight*(1.-rain)*smoothstep(.04,.4,h));
+        ` : ''}
         float cover = smoothstep(.51-.26*rain,.665-.26*rain,noise.r)*smoothstep(.018,.12,h);
         float silver = .46+dot(noise.gb-.5,sunDir.xz);
         float edge = smoothstep(.12,.91,silver+.6*(.68-noise.r));
         vec3 cloud = mix(.77*midColor+.1*botColor,mix(vec3(1.),sunColor,.54),(.46+.54*edge)*daylight);
         cloud *= 1.-.41*rain;
+        ${HV.perf.studio ? `
+          float rim = d*d*d*d*(1.-smoothstep(.51,.69,noise.r));
+          cloud += sunColor*sunPower*(.26*edge+.77*rim);
+          col += .17*pow(d,9.)*sunPower*sunColor;
+        ` : ''}
         col = mix(col, cloud, cover*(.72+.15*rain));
         col += sunColor*(.31*d*d*sunPower*(1.-smoothstep(.04,.41,h))*(1.-daylight));
         float glare = .12 * pow(d, 6.) + .48 * pow(d,65.) + 1.5 * smoothstep(.99988,.99997,d);

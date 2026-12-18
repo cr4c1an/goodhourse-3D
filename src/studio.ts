@@ -22,6 +22,30 @@ const depth = `
 // 四周各取一次深度，选择与当前表面相连的一侧重建法线，避免把窗框连到远景。
 // 在半分辨率搜索 6 个方向的局部地平线，只补光照图难以表现的近距离遮挡。
 const contact = depth + `
+  uniform highp sampler2DShadow solar;
+  uniform mat4 eyeWorld, toSun;
+  uniform vec3 sunDirection;
+  uniform float haze;
+
+  // 以第一处可见表面和建筑外包围盒为终点。沿视线只积分被太阳实际照到的空气。
+  float shafts(vec3 c) {
+    if (haze==0.) return 0.;
+    vec3 eye = eyeWorld[3].xyz;
+    vec3 ray = mat3(eyeWorld)*normalize(c);
+    vec3 edge = vec3(6.,3.5,4.5)-sign(ray)*(eye-vec3(0.,3.5,0.));
+    vec3 exitAt = edge/max(abs(ray),vec3(1e-5));
+    float range = min(length(c),min(exitAt.x,min(exitAt.y,exitAt.z)));
+    vec3 stepRay = (toSun*vec4(ray,0.)).xyz*(range/16.);
+    float phase = dot(mod(floor(gl_FragCoord.xy),4.),vec2(.25,.0625));
+    vec3 point = (toSun*vec4(eye,1.)).xyz+stepRay*(phase+.03125);
+    float lit = 0.;
+    for (int i=0;i<16;++i) {
+      lit += texture(solar,point);
+      point += stepRay;
+    }
+    float toward = max(0.,dot(ray,sunDirection));
+    return lit*(range/16.)*haze*(.72+2.55*pow(toward,6.));
+  }
   vec3 tangentAt(vec2 uv,vec3 c,vec2 d) {
     vec3 a = c-pointAt(uv-d), b = pointAt(uv+d)-c;
     return abs(a.z)<abs(b.z) ? a : b;
@@ -36,7 +60,8 @@ const contact = depth + `
     vec2 uv = (floor(p/pixel)+.5)*pixel;
     vec3 c = pointAt(uv);
     float z = -c.z;
-    if (z>42.) { gl_FragColor=vec4(1.,z,0.,1.); return; }
+    float rays = shafts(c);
+    if (z>42.) { gl_FragColor=vec4(1.,z,rays,1.); return; }
     vec3 a = tangentAt(uv,c,vec2(pixel.x,0.));
     vec3 b = tangentAt(uv,c,vec2(0.,pixel.y));
     vec3 n = normalize(cross(a,b));
@@ -57,23 +82,23 @@ const contact = depth + `
       dir = mat2(.5,.8660254,-.8660254,.5)*dir;
     }
     float amount = min(.55,occlusion*.17)*(1.-smoothstep(24.,42.,z));
-    gl_FragColor = vec4(1.-amount,z,0.,1.);
+    gl_FragColor = vec4(1.-amount,z,rays,1.);
   }`;
 
 const smoothContact = `
   uniform sampler2D field;
   uniform vec2 halfPixel;
   void main() {
-    vec2 c = texture2D(field,p).rg;
-    vec2 sum = vec2(0.);
+    vec3 c = texture2D(field,p).rgb;
+    vec3 sum = vec3(0.);
     float tol = .014 + .006*c.y;
     for (int j=-1;j<=1;++j) for (int i=-1;i<=1;++i) {
-      vec2 tap = texture2D(field,p+vec2(i,j)*halfPixel).rg;
+      vec3 tap = texture2D(field,p+vec2(i,j)*halfPixel).rgb;
       float d = (tap.y-c.y)/tol;
       float w = float((2-abs(i))*(2-abs(j)))/(1.+d*d);
-      sum += vec2(tap.x,1.)*w;
+      sum += vec3(tap.x,1.,tap.z)*w;
     }
-    gl_FragColor = vec4(sum.x/sum.y,c.y,0.,1.);
+    gl_FragColor = vec4(sum.x/sum.y,c.y,sum.z/sum.y,1.);
   }`;
 
 // 在色调映射前分出过亮区域，窄、宽两层散射分别用于小灯和向阳窗口。
@@ -112,23 +137,24 @@ const resolve = depth + `
   uniform sampler2D image, halo, visibility;
   uniform vec2 halfPixel;
   uniform bool diagnostic;
-  vec2 weighted(vec2 uv,float weight,float z) {
-    vec2 s = texture2D(visibility,uv).rg;
+  uniform vec3 sunTint;
+  vec3 weighted(vec2 uv,float weight,float z) {
+    vec3 s = texture2D(visibility,uv).rgb;
     float k = (s.y-z)/(.012+.004*z);
-    return vec2(s.x,1.)*(weight/(1.+k*k));
+    return vec3(s.x,1.,s.z)*(weight/(1.+k*k));
   }
-  float contactAt(float z) {
+  vec2 contactAt(float z) {
     vec2 f = fract(p/halfPixel-.5), a = p-f*halfPixel, b = a+halfPixel;
-    vec2 v = weighted(a,(1.-f.x)*(1.-f.y),z)+weighted(b,f.x*f.y,z)
+    vec3 v = weighted(a,(1.-f.x)*(1.-f.y),z)+weighted(b,f.x*f.y,z)
            + weighted(vec2(a.x,b.y),(1.-f.x)*f.y,z)+weighted(vec2(b.x,a.y),f.x*(1.-f.y),z);
-    return (v.x+.008)/(v.y+.008);
+    return (v.xz+vec2(.008,0.))/(v.y+.008);
   }
   void main() {
     vec3 c = texture2D(image,p).rgb;
     if (!diagnostic) {
-      float v = contactAt(distanceAt(p));
-      c *= mix(v,1.,smoothstep(.4,1.6,dot(c,vec3(.2126,.7152,.0722))));
-      c = ACESFilmicToneMapping(c+texture2D(halo,p).rgb);
+      vec2 v = contactAt(distanceAt(p));
+      c *= mix(v.x,1.,smoothstep(.4,1.6,dot(c,vec3(.2126,.7152,.0722))));
+      c = ACESFilmicToneMapping(c+sunTint*v.y+texture2D(halo,p).rgb);
     }
     gl_FragColor = vec4(c,1.);
     #include <encodings_fragment>
@@ -145,9 +171,9 @@ export function createStudio(renderer: T.WebGLRenderer) {
     depthTexture:depthImage, stencilBuffer:true, samples:4, type:T.HalfFloatType
   });
   const color = () => new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType, depthBuffer:false});
-  const rg = () => new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType, format:T.RGFormat, depthBuffer:false,
+  const samples = () => new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false,
     magFilter:T.NearestFilter, minFilter:T.NearestFilter});
-  const field = rg(), visibility = rg(), small = color(), wide = color(), halo = color();
+  const field = samples(), visibility = samples(), small = color(), wide = color(), halo = color();
   const pixel = new T.Vector2(), halfPixel = new T.Vector2(), lens = new T.Vector4();
   const first = new T.Vector2(), second = new T.Vector2();
   const camera = new T.OrthographicCamera(-1,1,1,-1,0,1);
@@ -163,13 +189,13 @@ export function createStudio(renderer: T.WebGLRenderer) {
     passes.push({scene,output});
     return uniforms;
   }
-  pass(contact,{depthImage,pixel,lens},field);
+  const light = pass(contact,{depthImage,pixel,lens,solar:null,eyeWorld:null,toSun:null,sunDirection:null,haze:0},field);
   pass(smoothContact,{field:field.texture,halfPixel},visibility);
   const bright = pass(downsample,{image:target.texture,stepUV:first,gain:1},small);
   pass(downsample,{image:small.texture,stepUV:second,gain:0},wide);
   pass(glow,{small:small.texture,wide:wide.texture,pixel},halo);
   const final = pass(resolve,{image:target.texture,depthImage,pixel,halfPixel,lens,halo:halo.texture,
-    visibility:visibility.texture,toneMappingExposure:1,diagnostic:false},null);
+    visibility:visibility.texture,sunTint:null,toneMappingExposure:1,diagnostic:false},null);
 
   function resize(w: number,h: number) {
     target.setSize(w,h);
@@ -186,6 +212,16 @@ export function createStudio(renderer: T.WebGLRenderer) {
     const {near,far,projectionMatrix:{elements:m}} = view;
     lens.set(1/m[0],1/m[5],near*far/(far-near),far/(far-near));
     const diagnostic = !HV.inspector.isPBR() || HV.inspector.sun.visible;
+    const {sun,skyUniforms} = HV.app;
+    const {x,y,z} = view.position;
+    const inside = Math.min(6-Math.abs(x),4.5-Math.abs(z),y,7-y);
+    light.solar.value = HV.perf.depth.value;
+    light.eyeWorld.value = view.matrixWorld;
+    light.toSun.value = sun.shadow.matrix;
+    light.sunDirection.value = skyUniforms.sunDir.value;
+    light.haze.value = renderer.localClippingEnabled || HV.layers.cut ? 0 :
+      .006*sun.intensity*T.MathUtils.smoothstep(inside,.02,.38);
+    final.sunTint.value = sun.color;
     final.diagnostic.value = diagnostic;
     final.toneMappingExposure.value = bright.gain.value = renderer.toneMappingExposure;
     for (const {scene,output} of passes) {
