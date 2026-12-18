@@ -147,6 +147,11 @@ import { landscape, leafLight, seeded as rng } from './landscape';
       map: BARK_TEX, color: 0xead4b4, roughness: 0.94, metalness: 0
     });
     barkMat.envMapIntensity = 0.55;
+    if (HV.perf.studio) {
+      barkMat.bumpMap = BARK_TEX;
+      barkMat.bumpScale = .016;
+      BARK_TEX.anisotropy = 8;
+    }
   }
 
   var UP = new T.Vector3(0, 1, 0);
@@ -259,7 +264,12 @@ import { landscape, leafLight, seeded as rng } from './landscape';
       var len = dir.length();
       if (len < 0.02) return;
       dir.normalize();
-      var geo = new T.CylinderGeometry(Math.max(0.008, r1), Math.max(0.01, r0), len+Math.min(r0,r1)*.66, 8, 1, true);
+      const sides = HV.perf.studio ? (r0>.08 ? 18 : 10) : 8;
+      var geo = new T.CylinderGeometry(Math.max(0.008, r1), Math.max(0.01, r0), len+Math.min(r0,r1)*.66, sides, 1, true);
+      if (HV.perf.studio) {
+        const uv = geo.attributes.uv;
+        for (let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*Math.max(.38,8*r0),uv.getY(i)*1.4*len);
+      }
       var q = new T.Quaternion().setFromUnitVectors(UP, dir);
       var m = new T.Matrix4().compose(
         new T.Vector3().addVectors(p0, p1).multiplyScalar(0.5), q, new T.Vector3(1, 1, 1)
@@ -292,6 +302,18 @@ import { landscape, leafLight, seeded as rng } from './landscape';
     // 根部扩张
     var flare = new T.CylinderGeometry(rad0 * 1.5, rad0 * 3.2, 0.38 * s, 9, 1, true);
     parts.push({ geo: flare, matrix: new T.Matrix4().makeTranslation(0, 0.17 * s, 0) });
+
+    if (HV.perf.studio) {
+      const detail = rng(85+opts.seed);
+      for (let i=0;i<8;i++) {
+        const a = 2.4*i+.27*detail(), x = Math.cos(a), z = Math.sin(a);
+        const start = new T.Vector3(x*.064,.22+.15*detail(),z*.064).multiplyScalar(s);
+        const knee = new T.Vector3(x*.16,.043,z*.16).multiplyScalar(s);
+        const length = s*(.27+.25*detail());
+        addSeg(start,knee,.054*s,.066*s);
+        addSeg(knee,new T.Vector3(x*length,-.024,z*length),.066*s,.018*s);
+      }
+    }
 
     // 主枝 + 二级枝 + 树冠团
     var crownBase = p.clone();

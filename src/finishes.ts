@@ -24,10 +24,11 @@ export function surfaceUV(o: T.Mesh) {
     }
     return;
   }
-  if (!/^floor(Wood|Tile|Bath)_WEB/.test(name)) return;
+  const terrace = HV.perf.studio && name==='roofDeck_WEB';
+  if (!terrace && !/^floor(Wood|Tile|Bath)_WEB/.test(name)) return;
   const p = new T.Vector3(), n = new T.Vector3();
   const wood = name.startsWith('floorWood');
-  const u = wood ? 2.64 : name.startsWith('floorTile') ? 4.8 : 1.2;
+  const u = wood ? 2.64 : terrace || name.startsWith('floorTile') ? 4.8 : 1.2;
   for (let i = 0; i < position.count; i++) {
     p.fromBufferAttribute(position,i).applyMatrix4(o.matrixWorld);
     n.fromBufferAttribute(normal,i).transformDirection(o.matrixWorld);
@@ -130,12 +131,13 @@ for (let f = 0; f < 6; f++) for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x
 export function roundEdges(o: T.Mesh) {
   const g = o.geometry, src = g.attributes as Record<string,T.BufferAttribute>, name = (o.material as T.Material).name;
   const book = HV.perf.studio && name.startsWith('book_');
+  const extrusion = HV.perf.studio && /^(metal|metalLight|wood|woodPlain|woodDark)_WEB/.test(name);
   if (HV.quality.detail < 2 || src.position.count !== 24 || g.index?.count !== 36 ||
-      !book && !/^(wood_(oak|smoked|walnut)|metal_(black|brass|steel)|frame_|fab_linen|ceramic_|screen_tv|stone_marble)/.test(name)) return;
+      !book && !extrusion && !/^(wood_(oak|smoked|walnut)|metal_(black|brass|steel)|frame_|fab_linen|ceramic_|screen_tv|stone_marble)/.test(name)) return;
   const world = new T.Vector3().setFromMatrixScale(o.matrixWorld);
   g.computeBoundingBox();
   const size = g.boundingBox.getSize(new T.Vector3()).multiply(world);
-  const radius = Math.min(book ? .0014 : name.startsWith('fab') ? .015 : name.startsWith('wood') ? .0055 : .003,
+  const radius = Math.min(book ? .0014 : extrusion ? .0022 : name.startsWith('fab') ? .015 : name.startsWith('wood') ? .0055 : .003,
     Math.min(size.x,size.y,size.z)*.18);
   const p = new T.Vector3(), n = new T.Vector3(), du = new T.Vector3(), dv = new T.Vector3();
   const result = new T.BufferGeometry();
@@ -285,15 +287,50 @@ function decking() {
   return map;
 }
 
+// 门扇和柜体原件只带木色。用周期年轮和局部弯曲生成纵向木纹，保留各自的染色。
+let veneer:T.Texture;
+function woodGrain() {
+  if (veneer) return veneer;
+  const n = 512, r = seeded(673), t = Math.PI*2/n;
+  const pixels = new Uint8Array(4*n*n);
+  const fibres = Float32Array.from({length:n},()=>r()-.5);
+  for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
+    const x = i*t, y = j*t;
+    const u = x+.045*Math.sin(y+2*x)+.026*Math.sin(2*y-3*x)+.008*Math.cos(4*y+x);
+    const ring = 26*u+1.7*Math.sin(5*u)+.8*Math.sin(11*u+y)+.4*Math.sin(9*u-y);
+    const pore = fibres[(Math.round(u/t)+n)%n];
+    const shade = 216+12*Math.sin(4*u)+26*pore+13*Math.cos(ring)
+      -47*Math.pow(.5+.5*Math.sin(ring*2+Math.sin(9*u)),9)+19*(r()-.5);
+    const k = 4*(j*n+i);
+    pixels[k] = Math.min(255,shade+4);
+    pixels[k+1] = Math.min(255,shade);
+    pixels[k+2] = Math.min(255,shade-3);
+    pixels[k+3] = 255;
+  }
+  veneer = new T.DataTexture(pixels,n,n);
+  veneer.anisotropy = 8;
+  veneer.wrapS = veneer.wrapT = T.RepeatWrapping;
+  veneer.generateMipmaps = veneer.needsUpdate = true;
+  veneer.minFilter = T.LinearMipmapLinearFilter;
+  veneer.magFilter = T.LinearFilter;
+  return veneer;
+}
+
 export function finish(m: T.MeshStandardMaterial) {
   const name = m.name;
+  if (HV.perf.studio && /^(woodPlain|woodDark|wood_smoked)_WEB/.test(name) && !m.userData.deck) {
+    m.map = woodGrain();
+    m.color.multiplyScalar(1.18);
+    m.roughness = .58;
+  }
   if (m.userData.deck) {
     m.map = decking();
     m.color.setScalar(1);
   }
-  if (/^floor(Tile|Bath)/.test(name)) {
+  const terrace = HV.perf.studio && name==='roofDeck_WEB';
+  if (terrace || /^floor(Tile|Bath)/.test(name)) {
     m.map = limestone();
-    m.map.repeat.setScalar(name.startsWith('floorTile') ? 8 : 4);
+    m.map.repeat.setScalar(terrace || name.startsWith('floorTile') ? 8 : 4);
   }
   if (/^floorWood/.test(name)) {
     m.map.repeat.set(1,1);
@@ -316,7 +353,7 @@ export function finish(m: T.MeshStandardMaterial) {
   }
   if (/^stone_WEB/.test(name)) coat('brick',.6,1);
   else if (m.userData.deck || /^wood_WEB/.test(name)) coat('timber',.46,1);
-  else if (/^floor(Tile|Bath)/.test(name)) coat('tile',.32,1);
+  else if (terrace || /^floor(Tile|Bath)/.test(name)) coat('tile',.32,1);
   else if (/^(wood_|floorWood|woodPlain|woodDark)/.test(name)) coat('oak',.24,2);
   else if (/^(fab_|leather_)/.test(name)) coat('cloth',.45,1.6);
   else if (/^(stucco|wallIn|slab|concrete)/.test(name)) coat('plaster',.18,3);

@@ -1,6 +1,7 @@
 import { loadProbes, polish, setProbes } from './reflections';
 import { filterSun } from './sun-shadow';
 import { peopleShadow, receivePeople } from './people-shadow';
+import { facade } from './envelope';
 import { refine, seams } from './upholstery';
 import { bookUV, rugUV, printFinish, shadeCloth } from './prints';
 import { paths, pavingUV, paving, damp } from './paving';
@@ -208,7 +209,10 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
       readAtlas(data.image,'住宅 · 遮挡 / 天光 / 双路室内灯'),
       loadProbes(house), HV.perf.studio && sunlight()
     ]);
-    if (HV.perf.studio) paths();
+    if (HV.perf.studio) {
+      paths();
+      facade(house.root);
+    }
     const materials = new Map(), fabric = new Map(), rugs = new Map(), grid = new Set(data.grid);
     house.root.traverse(o => {
       if (!o.isMesh) return;

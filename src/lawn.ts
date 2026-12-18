@@ -126,6 +126,40 @@ export function lawn(scene:T.Scene,random:()=>number) {
   };
 }
 
+// 观赏草随叶长下垂，穗子沿茎延伸。全院复用一丛的顶点。
+export function sedge() {
+  const xyz = [], rgb = [], indices = [];
+  for (let i=0;i<17;i++) {
+    const a = i*2.4, dx = Math.sin(a), dz = Math.cos(a), start = xyz.length/3;
+    const reach = .16+.62*i/16, h = 1.-.56*reach;
+    for (let k=0;k<=3;k++) {
+      const t = k/3, x = .07+reach*t*t;
+      const w = .027*(1.-.93*t*t);
+      for (const side of [-1,1]) {
+        xyz.push(x*dx+w*dz*side,h*t*(1.+reach*(1.-t)),x*dz-w*dx*side);
+        rgb.push(.27+.79*t,.34+.67*t,.21+.39*t);
+      }
+      const j = start+k*2;
+      if (k<3) indices.push(j,j+1,j+2,j+1,j+3,j+2);
+    }
+    if (i<5) {
+      const j = xyz.length/3;
+      for (const [length,y,w] of [[0,-.04,0],[.05,.055,-.042],[.05,.055,.042],[.14,.22,0]]) {
+        const x = .07+reach+length;
+        xyz.push(x*dx+w*dz,h+y,x*dz-w*dx);
+        rgb.push(1.18+y,.86+.75*y,.52+y);
+      }
+      indices.push(j,j+1,j+2,j+1,j+3,j+2);
+    }
+  }
+  const shape = new T.BufferGeometry();
+  shape.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  shape.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+  shape.setIndex(indices);
+  shape.computeVertexNormals();
+  return shape;
+}
+
 // 叶片根部埋入原有灌木体积。保留底层承接阴影，细叶沿灌木表面向上展开。
 export function hedgeLeaves(base:T.InstancedMesh,random:()=>number) {
   const xyz = [], rgb = [], indices = [];

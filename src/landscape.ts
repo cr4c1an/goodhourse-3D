@@ -1,7 +1,7 @@
 /* 场地以米为单位。保留原地坪拓扑，避免破坏雨水池剖切。 */
 import * as T from 'three';
 import { filterSun } from './sun-shadow';
-import { lawn, hedgeLeaves } from './lawn';
+import { lawn, hedgeLeaves, sedge } from './lawn';
 import { woodland as forestBelt } from './woodland';
 
 const tau = Math.PI * 2;
@@ -354,8 +354,13 @@ function borders(scene: T.Scene, contact: Contact[], leaves: T.Texture) {
   grass.setAttribute('position', new T.Float32BufferAttribute(tips, 3));
   grass.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
   grass.computeVertexNormals();
-  const tufts = new T.InstancedMesh(grass, new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), 420);
+  const reed = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+  const tufts = new T.InstancedMesh(HV.perf.studio ? sedge() : grass, reed, 420);
   tufts.name = 'Sedge';
+  if (HV.perf.studio) {
+    tufts.receiveShadow = true;
+    reed.onBeforeCompile = filterSun;
+  }
   shrubs.count = sprays.count = tufts.count = 0;
   const tint = new T.Color();
   function add(mesh: T.InstancedMesh, color: T.Color) {
