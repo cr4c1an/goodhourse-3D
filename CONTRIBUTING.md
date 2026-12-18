@@ -1,6 +1,6 @@
 # 协作与回归
 
-沿用已有提交风格。在自己的 fork 按一轮改动建分支，例如 `v31-studio`。英文类型后接中文摘要，例如 `fix: 剖切后仅拾取可见构件`。工具、行为修复、功能与验证分开提交。交互变动同步到 [验收说明](docs/v31-验收.md)。
+沿用已有提交风格。在自己的 fork 按一轮改动建分支，例如 `v32-optix`。英文类型后接中文摘要，例如 `fix: 剖切后仅拾取可见构件`。工具、行为修复、功能与验证分开提交。交互变动同步到 [验收说明](docs/v32-验收.md)。
 
 ## 两个入口
 
@@ -20,7 +20,8 @@
 | 建筑几何 | 构建后用 `node tools/export-glb.js export/house.glb building` 试导出，再用 `node tools/verify-glb.js export/house.glb` 回读 |
 | 短时性能对照 | `npm run bench -- high --1080 --fixed` 采样概览、环绕和动态日照。去掉 `--fixed` 允许自适应 |
 | 同机位版本对照 | `node tools/bench-views.cjs "D:\旧版\house-viewer" dist`。画布固定，输出 `export/views.json` |
-| 光照与细节对照 | `npm run bench:studio -- dist "D:\旧版\house-viewer" --capture`，再用 `npm run compare:studio` 生成离线对照页。省略旧版路径就用本次构建的极致档。屏幕尺寸固定在 1920 × 1080，附加 `--900` 可改用 1600 × 900。旧版和机位不变时，用 `npm run bench:studio -- dist --capture --reuse-ultra` 只复测新档，保持相同的显卡和画布 |
+| v31 与 v32 同档对照 | `npm run bench:studio -- dist "D:\v31\house-viewer" --v31 --capture`，再用 `npm run compare:studio -- --v31` 生成 `export/v32/对照.html`。两版都用固定 1920 × 1080、超精细和 5120² 太阳阴影。保留相同旧版、显卡和机位时，追加 `--reuse-baseline` 可只重拍新版本 |
+| 同版本画质对照 | `npm run bench:studio -- dist --capture` 和 `npm run compare:studio` 对比极致与超精细，写入 `export/studio`。可选 `--900` 改用 1600 × 900 |
 | 重拍实时图集 | `npm run capture:live` 在 `export/live` 输出七个机位。复核后同步到 `renders/live` 并重新构建 |
 | 演示验收 | `npm run bench:demo` 连续八段。保留 GPU、画布大小、帧数、均值、P95、最大帧间隔与超过 40 ms 的帧数 |
 
@@ -40,26 +41,43 @@
 
 日常开发直接使用仓库中的 `models/lightmap.js`、`models/bounce.js` 和 `models/reflections.js`。演示环境只需浏览器。改动静态几何、顶点顺序、灯具、灯位或反射率时重算三份文件。若只改了天空、植被、探针位置或玻璃以外的材质外观，可单独更新反射。
 
-### 静态照明
+### RTX 静态照明
 
-在开发机安装带 OpenMP 的 C++17 编译器、Python 3 和 Pillow。下例使用 PowerShell 和 MinGW-w64 的 `g++`。先按上文装好 npm 依赖。4096 图集每个有效纹素缓存 768 个首交点，传输关系占约 33.1 GiB。本次完整烘焙的进程峰值为 37.1 GiB，建议预留 48 GiB 空闲内存或用下方的小图预览。线程数可按机器余量调低。
+仓库自带本轮结果。重算用 Windows + Edge 准备输入与打包，另在 NVIDIA RTX 机器上编译离线求解器。交付网页不加载 CUDA、OptiX 或本地扩展。测试环境为 RTX A6000、CUDA 13.3、G++ 13、OptiX 9.1.0 和 Python 3 + Pillow。使用 [NVIDIA 发布的 OptiX 9.1 头文件](https://github.com/NVIDIA/optix-dev/tree/v9.1.0)，头文件单独安装。
+
+1. 在 Windows 的源码目录执行 `npm run bake:prepare:rtx`。脚本从实际展示场景导出摆位后的静态几何、材质和灯位，为 6144² 光照图展开 UV2。保留 `export/atlas.json`，将配对的 `export/scene.bin` 和 `tools/bake.cpp`、`tools/transport.h`、`tools/optix/`、`tools/encode-light.py` 按原结构放到烘焙机。
+2. 在 Linux 烘焙机上先用 `nvidia-smi` 选空闲卡。以下示例使用 0 号 A6000，编译器、卡号与路径按机器调整。直接在包含 `tools` 和 `export` 的目录执行。
+
+```bash
+export CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=8
+export CUDA_HOME=/usr/local/cuda-13.3 CXX=g++-13 CUDA_ARCH=sm_86
+export OPTIX_ROOT="$PWD/optix-9.1"
+bash tools/optix/build.sh
+cd export
+./bake-rtx 4096 8
+python3 ../tools/encode-light.py
+```
+
+3. 把同一次输出的 `bake.json`、`charts.bin`、`directions.bin`、`light.png`、`bounce.png`、`chroma.png` 放回 Windows 的 `export`。运行 `npm run bake:pack` 后再运行 `npm run bake:probes` 和 `npm test`。打包脚本从 `bake.json` 读取真实采样数和轮次。不要混用不同次展开的坐标和图集。
+4. 超精细档读取三张图。主图存遮挡、天空漫反射、两路灯能量，附图存四向太阳反弹和两组反射色。PNG 的透明通道也是光照数据，禁止预乘。超精细档把原来四字节的太阳顶点属性用于两组八面体入射方向。普通档只加载主图，仍按顶点计算太阳反弹。换了天空、植被或探针位置时，可单独运行 `npm run bake:probes` 更新 12 组昼夜反射。
+
+完整档约需 11.3 GiB 显存，还要给驱动和临时数据留空间。OptiX 建一次静态三角形加速结构，CUDA 以最多 4,194,304 条候选光线为一批，逐轮传播新增能量。第 0 轮采天空和近距离遮挡，第 1 至 8 轮计算漫反射。太阳直射和人物仍由浏览器实时绘制。性能记录见 [v32 验收](docs/v32-验收.md)。
+
+### 小图预览
+
+没有 RTX 环境时可在另一份开发目录用 MinGW-w64 预览，避免覆盖正式图集。安装支持 OpenMP 的 C++17 编译器、Python 3 和 Pillow。下例只做小图检查，无需重新算整套参考图。
 
 ```powershell
-npm run bake:prepare
+node tools/export-shell.cjs
+node tools/light-atlas.cjs 2048
 Push-Location export
 g++ -std=c++17 -O3 -fopenmp -march=native ../tools/bake.cpp -o bake.exe
 $env:OMP_NUM_THREADS = "8"
-.\bake.exe 768 5
+.\bake.exe 32 2
 python ../tools/encode-light.py
 Pop-Location
 npm run bake:pack
 npm run bake:probes
-npm test
 ```
 
-1. `bake:prepare` 从 Edge 中已完成摆位修正的展示场景导出 `export/scene.json`，再展开 UV2，写出 `atlas.json` 和 `scene.bin`。`shell.json` 只记录剖切板件。
-2. `bake.cpp` 以 `scene.bin` 为输入。每个有效纹素取 768 个余弦加权的半球方向，缓存首个命中，复用五轮漫反射。输出 `light.rgba`、`bounce.rgba`、`chroma.rgba` 和 `charts.bin`。可单独复制 `scene.bin` 并在另一台机器上编译运行工具。将同次生成的 `light.png`、`bounce.png`、`chroma.png` 和 `charts.bin` 配套放回原来的 `export` 目录。
-3. `bake:pack` 将图集、顶点传输、回路编号和接缝索引写入 `models/lightmap.js`，将四向日照、天光及室内灯的反射色写入仅超精细档读取的 `models/bounce.js`。修改采样数或反弹次数后，直接执行 `node tools/light-atlas.cjs pack 采样数 反弹次数` 记录真实参数。显存与内存受限时，预览可用 `node tools/light-atlas.cjs 2048` 配合 `.\bake.exe 32 2` 和 `node tools/light-atlas.cjs pack 32 2`，交付前重新执行整套流程恢复完整烘焙。
-4. `bake:probes` 在本机 Edge 以超精细档读取新光照图，按 `src/probes.json` 的中心、包围盒半长和灯号捕获两组反射。拍摄时隐藏人物、窗玻璃、水面与镜子。`models/reflections.js` 保存有边距的八面体投影图集。只改变时刻、天气和开关状态时由着色器混合两组数据。
-
-在「建筑工具 → 剖面」核对 UV2、遮蔽、天空漫反射与室内光。光照图的透明通道编码了每个面的第二路灯，上传时必须禁用预乘。旧工具 `tools/bake-light.py` 仅适用于早期的板件三通道数据，无法生成当前的家具展开坐标、顶点传输和反射色。
+只在改动求交或传输算法并需要交叉检查时，另用 `node tools/light-atlas.cjs 1280` 的输入运行 `./bake-rtx 96 2 --check`。这个开关在小图上核对逐纹素 AO 和传输能量，正式烘焙默认只用 GPU 求解。旧工具 `tools/bake-light.py` 仅供早期三通道板件使用。
