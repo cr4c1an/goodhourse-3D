@@ -224,7 +224,7 @@ import { landscape, leafLight, seeded as rng } from './landscape';
     counts.fill(0);
     const day = HV.themes.comfort.dayFactor;
     farMat.color.setScalar(.10 + .79 * day);
-    updateLandscape(day);
+    updateLandscape(day,camera);
     for (const tree of HV.trees) {
       const lod = tree.lod;
       sphere.copy(lod.sphere).applyMatrix4(tree.matrixWorld);

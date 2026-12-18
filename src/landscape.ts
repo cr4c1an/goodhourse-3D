@@ -1,6 +1,7 @@
 /* 场地以米为单位。保留原地坪拓扑，避免破坏雨水池剖切。 */
 import * as T from 'three';
 import { filterSun } from './sun-shadow';
+import { lawn, hedgeLeaves } from './lawn';
 
 const tau = Math.PI * 2;
 export function seeded(seed: number) {
@@ -264,7 +265,7 @@ function gardenTiles(scene: T.Scene, source: T.InstancedMesh) {
 type Contact = { x: number, y: number, z: number, w: number, d: number };
 function borders(scene: T.Scene, contact: Contact[], leaves: T.Texture) {
   const r = seeded(9302), o = new T.Object3D();
-  const mound = new T.IcosahedronGeometry(1, 1);
+  const mound = new T.IcosahedronGeometry(1, HV.perf.studio ? 2 : 1);
   const p = mound.attributes.position;
   const colors = new T.BufferAttribute(new Float32Array(3 * p.count), 3);
   for (let i = 0; i < p.count; i++) {
@@ -367,6 +368,7 @@ function borders(scene: T.Scene, contact: Contact[], leaves: T.Texture) {
   bed(-8.9, 11.72, -7.3, 12.34, .41);
   bed(9, 12.59, 10.85, 11.54, .36);
   for (const mesh of [shrubs, sprays, tufts]) gardenTiles(scene, mesh);
+  if (HV.perf.studio) gardenTiles(scene,hedgeLeaves(shrubs,seeded(101)));
 }
 
 function lamps(scene: T.Scene, shade: T.Texture) {
@@ -402,10 +404,12 @@ function lamps(scene: T.Scene, shade: T.Texture) {
 export function landscape(scene: T.Scene, contact: Contact[], leaves: T.Texture, shade: T.Texture) {
   const ridges = hills(scene), forest = woodland(scene), lights = lamps(scene, shade);
   borders(scene, contact, leaves);
+  const blades = HV.perf.studio && lawn(scene,seeded(482));
   // 三组共享灯罩材质对应庭院灯、矮灯和门廊灯。
   const bulbs = ['mesh_6236', 'mesh_6198', 'mesh_6214'].map(name => HV.house.root.getObjectByName(name).material);
   const twilight = new T.Color();
-  return (day: number) => {
+  return (day: number,camera:T.PerspectiveCamera) => {
+    if (blades) blades(camera);
     const sky = Math.sqrt(day);
     twilight.setRGB(.025 + sky * .975, .042 + sky * .958, .085 + sky * .915);
     ridges.color.copy(twilight);

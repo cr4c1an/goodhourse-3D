@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { filterSun } from './sun-shadow';
 import { usePlanar } from './planar';
+import { refraction } from './pool';
 import zones from './probes.json';
 
 // 每个探针的中心、包围盒半长和控制灯号均在 probes.json，以米为单位。
@@ -174,6 +175,7 @@ function glazing(m: T.Material) {
 // 池底用已有网格。只在水面像素取样庭院探针，涟漪跟随模拟时刻，暂停和回放可复现。
 function poolWater() {
   const sky = HV.app.skyUniforms;
+  const refract = HV.perf.studio && refraction();
   const m = new T.MeshLambertMaterial({name:'PBR_WATER',transparent:true,depthWrite:false,color:0x338e92});
   m.onBeforeCompile = shader => {
     useProbe(shader);
@@ -213,6 +215,7 @@ function poolWater() {
       diffuseColor.a = min(1.,.68+.45*f+spark);
       #include <output_fragment>
     `);
+    if (refract) refract(shader);
   };
   m.customProgramCacheKey = () => 'HV_Pool';
   return m;
