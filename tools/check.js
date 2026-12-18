@@ -73,6 +73,15 @@ assert.equal(png.readUInt32BE(20), baked.size);
 assert.equal(png[25], 6, '光照图必须保留第二路灯光使用的透明度通道');
 const bounce = fs.readFileSync(path.join(ROOT,files.bounce),'utf8');
 const extra = JSON.parse(bounce.split(' = ')[1].trim().slice(0,-1));
+if (baked.backend==='OptiX + CUDA') {
+  assert.equal(baked.budget.length,baked.passes+1);
+  assert.equal(baked.budget[0],baked.samples);
+  assert.equal(Object.keys(extra.directions).length,Object.keys(baked.uv).length);
+  for (const [name,uv] of Object.entries(baked.uv)) {
+    const bytes=Buffer.from(extra.directions[name],'base64');
+    assert.equal(bytes.length,Buffer.from(uv,'base64').length/10*4,name+' 的入射方向和顶点数不一致');
+  }
+}
 for (const url of [extra.sun, extra.chroma]) {
   const image = Buffer.from(url.split(',')[1],'base64');
   assert.equal(image.readUInt32BE(16),baked.size);

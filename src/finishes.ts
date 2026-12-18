@@ -145,6 +145,7 @@ export function roundEdges(o: T.Mesh) {
     const array = new (a.array.constructor as any)(96*a.itemSize);
     result.setAttribute(key, new T.BufferAttribute(array,a.itemSize,a.normalized));
   }
+  if (HV.perf.studio) result.setAttribute('bakedNormal',new T.BufferAttribute(new Float32Array(96*3),3));
   const dst = result.attributes as Record<string,T.BufferAttribute>;
   for (let i=0; i<24; i+=4) {
     const a = new T.Vector3().fromBufferAttribute(src.position,i);
@@ -171,6 +172,7 @@ export function roundEdges(o: T.Mesh) {
         dst[key].setXY(k,s+(attr.getX(i+1)-s)*u/w+(attr.getX(i+2)-s)*v/h,
           t+(attr.getY(i+1)-t)*u/w+(attr.getY(i+2)-t)*v/h);
       }
+      dst.bakedNormal?.copyAt(k,src.normal,i);
       dst.roomLamp.copyAt(k,src.roomLamp,i);
       dst.sunTransfer.copyAt(k,src.sunTransfer,i);
     }
@@ -368,7 +370,7 @@ export function shadeFinish(shader, m: T.MeshStandardMaterial) {
     vec3 mapN = vec3(grain.xy*2.-1.,1.);
     roughnessFactor *= .84+.32*grain.z;
     diffuseColor.rgb *= .86+.28*grain.a;
-    ${m.userData.drape ? `
+    ${m.userData.drape && !window.HVBounce?.directions ? `
       vec3 quiltNormal = normal * mat3(viewMatrix);
       diffuseColor.rgb *= clamp(1.+dot(quiltNormal,vec3(.25,0.,.54)),.64,1.25);
     ` : ''}

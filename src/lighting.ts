@@ -30,9 +30,45 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
   const live = { value: 0 };
   const shades = { value: 0 };
 
-  // 顶点解码回路编号、间接光色偏和四个太阳方向的传输量。
-  // 常规档按顶点传递太阳反弹光，超精细档直接读每个纹素的四向照度。
+  // 普通档用四个顶点字节存各时段的日照反弹量。超精细档从图集读取这些量，
+  // 原来的四个字节改存两组入射方向，在顶点着色器解码后再插值。
+  const incoming = `
+    varying vec4 hvDayDir, hvLampDir;
+    vec3 hvDirection(vec2 packedUV) {
+      vec2 uv = 2.*packedUV-1.;
+      vec3 d = vec3(uv.x,1.-abs(uv.x)-abs(uv.y),uv.y);
+      if (d.y<0.) d.xz = (1.-abs(d.zx))*sign(d.xz);
+      return mat3(viewMatrix)*normalize(d);
+    }`;
+
+  // 软垫、床品和倒角在展开之后细分。根据新旧法线之差和两组入射方向校正照度，
+  // 只算一次，写到超精细档里已经空出的 roomLamp 高位。低 8 位仍是两路灯号。
+  function bendLight(o) {
+    const g = o.geometry;
+    const {bakedNormal,normal,sunTransfer,roomLamp} = g.attributes;
+    if (!bakedNormal) return;
+    const matrix = new T.Matrix3().getNormalMatrix(o.matrixWorld);
+    const delta = new T.Vector3(), base = new T.Vector3(), wi = new T.Vector3();
+    const bytes = sunTransfer.array;
+    function gain(j:number) {
+      const x = bytes[j]*(2/255)-1, z = bytes[j+1]*(2/255)-1, y = 1-Math.abs(x)-Math.abs(z);
+      if (y<0) wi.set((1-Math.abs(z))*Math.sign(x),y,(1-Math.abs(x))*Math.sign(z));
+      else wi.set(x,y,z);
+      return Math.round(T.MathUtils.clamp(64+72*delta.dot(wi.normalize()),35,94));
+    }
+    for (let i=0;i<normal.count;i++) {
+      base.fromBufferAttribute(bakedNormal,i).applyNormalMatrix(matrix);
+      delta.fromBufferAttribute(normal,i).applyNormalMatrix(matrix).sub(base);
+      roomLamp.setX(i,(roomLamp.getX(i)&255)+256*gain(i*4)+32768*gain(i*4+2));
+    }
+    g.deleteAttribute('bakedNormal');
+  }
+
+  function directional() {
+    return HV.perf.studio && !!window.HVBounce?.directions;
+  }
   function shade(shader) {
+    const directions = directional();
     Object.assign(shader.uniforms, {
       daylight:sky, diffuseTint, lampLevels:levels, lampColor,
       hvPorch:porch, hvSun:solar, hvSunTint:sunTint, hvLive:live, hvShade:shades
@@ -49,20 +85,28 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
         return lampLevels[i];
       }
       varying vec2 hvLevel;
-      varying vec3 hvBounce;
+      ${directions ? incoming : 'varying vec3 hvBounce;'}
     ` + shader.vertexShader.replace('#include <uv2_vertex>', `
       #include <uv2_vertex>
       float id = roomLamp + .5;
       hvLevel = vec2(level(int(mod(id,16.))),level(int(mod(id/16.,16.))));
+      ${directions ? `
+      hvDayDir = vec4(hvDirection(sunTransfer.xy),floor(mod(id/256.,128.))/64.);
+      hvLampDir = vec4(hvDirection(sunTransfer.zw),floor(id/32768.)/64.);
+      ` : `
       vec2 tint = vec2(floor(mod(id/256.,16.)),floor(id/4096.));
       // 被遮住的顶点没有可用的天空色，低能量归一化会把它错误编码为纯绿色。
       if (tint.x+tint.y<12.) tint = vec2(8.);
       hvBounce = vec3(clamp(tint,5.,11.),2.*dot(sunTransfer*sunTransfer,hvSun));
+      `}
     `);
     const chunks = T.ShaderChunk;
     // 静态表面的室内灯已经包含可见性，保留火焰与应急灯的实时直射。
-    const begin = chunks.lights_fragment_begin.replace('if (any(notEqual(pointLight.color',
-      'if (UNROLLED_LOOP_INDEX < hvLive && any(notEqual(pointLight.color');
+    const begin = chunks.lights_fragment_begin
+      .replace('if (any(notEqual(pointLight.color', 'if (UNROLLED_LOOP_INDEX < hvLive && any(notEqual(pointLight.color')
+      // 背向太阳的漫反射与标准材质直射项为零，跳过该面的软阴影搜索。
+      .replace('if (any(notEqual(directionalLight.color',
+        'if (dot(geometry.normal,directionalLight.direction)>0. && any(notEqual(directionalLight.color');
     const maps = chunks.lights_fragment_maps
       .replace('iblIrradiance += getIBLIrradiance( geometry.normal );','')
       .replace('irradiance += lightMapIrradiance;', `
@@ -73,19 +117,40 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
         float skyLight = energy.x;
         float outdoor = smoothstep(.19,.54,skyLight);
         float shadeGain = 1.-hvShade*(1.-outdoor);
+        // 由烘焙可见性控制暗角，减少室内常量底光对弱光区域的冲淡。
         vec3 lamps = lampColor * (lightPower * 1.88 + .26*sqrt(lightPower));
-        vec3 soft = diffuseTint * daylight * (.14*ao + skyLight*7./(1.+8.6*skyLight));
+        vec3 soft = diffuseTint * daylight * (${directions ? '.038*ao + skyLight*8.35/(1.+7.6*skyLight)' :
+          '.14*ao + skyLight*7./(1.+8.6*skyLight)'});
         ${HV.perf.studio ? `
           vec4 bleed = (texture2D(hvChroma,vUv2)*255.-128.)/56.;
-          vec4 incoming = texture2D(hvBounceMap,vUv2);
-          incoming.a = 1.-incoming.a;
-          float wallBounce = 2.*dot(incoming*incoming,hvSun);
-          soft += hvSunTint*wallBounce*(1.+.52*(1.-outdoor));
-          soft *= hvBleed(bleed.rg*.83);
-          lamps *= hvBleed(bleed.ba*.79);
-          // 天光在窗边较集中，纹理法线相对烘焙几何法线的差异决定局部明暗。
-          vec3 relief = (normal-geometryNormal)*mat3(viewMatrix);
-          soft *= clamp(1.+dot(relief,vec3(-.48,.68,.26)),.74,1.24);
+          if (hvSunTint.r>0.) {
+            vec4 incoming = texture2D(hvBounceMap,vUv2);
+            incoming.a = 1.-incoming.a;
+            float wallBounce = 2.*dot(incoming*incoming,hvSun);
+            soft += hvSunTint*wallBounce*mix(3.6,1.,outdoor);
+          }
+          soft *= hvBleed(bleed.rg*.96);
+          lamps *= hvBleed(bleed.ba*.86);
+          ${directions ? `
+          // 小尺度法线只对已烘焙的几何照度做相对修正，避免再乘一次余弦。
+          soft *= hvDayDir.w;
+          lamps *= hvLampDir.w;
+          #ifdef USE_NORMALMAP
+            vec3 relief = normal-geometryNormal;
+            soft *= clamp(1.+1.65*dot(relief,hvDayDir.xyz),.56,1.42);
+            lamps *= clamp(1.+1.57*dot(relief,hvLampDir.xyz),.52,1.48);
+          #endif
+          #ifdef STANDARD
+            // 面灯与窗口给木作、石材和织物补宽高光。入射方向的长度会抑制分散光的高光。
+            vec3 rv = reflect(-geometry.viewDir,normal);
+            vec2 gloss = max(vec2(0.),vec2(dot(rv,hvDayDir.xyz),dot(rv,hvLampDir.xyz)));
+            float spread = .052+.58*material.roughness*material.roughness;
+            vec2 lobe = spread/(1.-gloss+spread);
+            lobe *= lobe;
+            reflectedLight.indirectSpecular += material.specularColor*(.46*ao/(spread+.08))*
+              (soft*shadeGain*lobe.x+lamps*lobe.y);
+          #endif
+          ` : ''}
         ` : `
           vec3 tint = vec3(.2+.1*hvBounce.x,1.,.2+.1*hvBounce.y);
           soft += hvSunTint * (skyLight * min(hvBounce.z,1.3));
@@ -108,7 +173,7 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
       uniform int hvLive;
       uniform vec3 diffuseTint, lampColor, hvSunTint;
       varying vec2 hvLevel;
-      varying vec3 hvBounce;
+      ${directions ? 'varying vec4 hvDayDir, hvLampDir;' : 'varying vec3 hvBounce;'}
     ` + shader.fragmentShader
       .replace('#include <lights_fragment_begin>',begin)
       .replace('#include <lights_fragment_maps>',maps)
@@ -197,17 +262,31 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
   async function readAtlas(url:string,name:string) {
     // Alpha 也是光照数据，不能让浏览器先用它乘 RGB。
     const blob = await (await fetch(url)).blob();
-    const image = await createImageBitmap(blob, { imageOrientation:'flipY', premultiplyAlpha:'none', colorSpaceConversion:'none' });
-    const atlas = new T.Texture(image);
+    const { renderer } = HV.app;
+    const size = Math.min(renderer.capabilities.maxTextureSize,data.size);
+    const atlas = new T.Texture();
     atlas.name = name;
     atlas.minFilter = T.LinearFilter;
     atlas.generateMipmaps = false;
-    atlas.needsUpdate = true;
+    // 6144² RGBA 每张解码后占 144 MiB。上传完只保留 PNG，设备恢复时按需重建。
+    async function upload() {
+      const image = await createImageBitmap(blob, {
+        imageOrientation:'flipY', premultiplyAlpha:'none', colorSpaceConversion:'none',
+        resizeWidth:size, resizeHeight:size
+      });
+      atlas.image = image;
+      atlas.needsUpdate = true;
+      renderer.initTexture(atlas);
+      image.close();
+      atlas.image = null;
+    }
+    await upload();
+    renderer.domElement.addEventListener('webglcontextrestored',upload);
     return atlas;
   }
 
   // file:// 下通过经典脚本读取，仅超精细档加载两张附加图。
-  async function sunlight() {
+  async function sunlight(primary) {
     const script = document.createElement('script');
     script.src = HV.assets.bounce;
     await new Promise<void>((resolve,reject) => {
@@ -215,18 +294,16 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
       script.onerror = () => reject(new Error('太阳反弹光图集加载失败'));
       document.head.appendChild(script);
     });
-    [bounce.value,chroma.value] = await Promise.all([
-      readAtlas(window.HVBounce.sun,'住宅 · 四向太阳反弹光'),
-      readAtlas(window.HVBounce.chroma,'住宅 · 自然光与室内灯反射色')
-    ]);
+    // 下载脚本和主图解码可以并行，三张大图依次上传，降低启动峰值。
+    await primary;
+    bounce.value = await readAtlas(window.HVBounce.sun,'住宅 · 四向太阳反弹光');
+    chroma.value = await readAtlas(window.HVBounce.chroma,'住宅 · 自然光与室内灯反射色');
   }
 
   async function bind(house) {
     indoorLeaves(house.root);
-    const [atlas] = await Promise.all([
-      readAtlas(data.image,'住宅 · 遮挡 / 天光 / 双路室内灯'),
-      loadProbes(house), HV.perf.studio && sunlight()
-    ]);
+    const primary = readAtlas(data.image,'住宅 · 遮挡 / 天光 / 双路室内灯');
+    const [atlas] = await Promise.all([primary, loadProbes(house), HV.perf.studio && sunlight(primary)]);
     if (HV.perf.studio) {
       paths();
       facade(house.root);
@@ -242,10 +319,13 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
       const rooms = new T.BufferAttribute(new Float32Array(n), 1);
       const transfer = new T.BufferAttribute(new Uint8Array(n * 4), 4, true);
       const raw = new Uint8Array(packed.buffer);
+      const field = directional() && window.HVBounce.directions[name];
+      if (field) transfer.array.set(Uint8Array.from(atob(field), c => c.charCodeAt(0)));
       for (let i = 0; i < n; i++) {
         uv.setXY(i, packed[i*5]/65535, packed[i*5+1]/65535);
-        rooms.setX(i, packed[i*5+2]);
-        transfer.array.set(raw.subarray(i*10+6,i*10+10), i*4);
+        const id = packed[i*5+2];
+        rooms.setX(i, field ? (id & 255)+256*64+32768*64 : id);
+        if (!field) transfer.array.set(raw.subarray(i*10+6,i*10+10), i*4);
       }
       const source = grid.has(name) ? panels(o) : o.geometry;
       o.geometry = unwrap(source, data.seams[name], n);
@@ -263,6 +343,8 @@ import { finish, indoorLeaves, surfaceUV, roundEdges, shadeFinish } from './fini
       const padded = HV.perf.studio && refine(o);
       const cloth = HV.perf.studio && bedding(o);
       roundEdges(o);
+      if (field) bendLight(o);
+      else o.geometry.deleteAttribute('bakedNormal');
       const rug = HV.perf.studio && rugUV(o);
       const variants = padded ? fabric : cloth ? folds : rug ? rugs : materials;
       if (!variants.has(o.material)) {

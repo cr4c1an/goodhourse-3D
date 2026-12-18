@@ -29,11 +29,12 @@ export function refine(mesh:T.Mesh<T.BufferGeometry,T.Material>) {
   const power = padded && exponent(points);
   const slope = (x:number) => Math.sign(x)*Math.abs(x)**(power-1);
   const radii = vessel && points.map(p=>Math.hypot(p.x,p.z));
-  const original = vessel && points.map((_,i)=>new T.Vector3().fromBufferAttribute(src.attributes.normal,i));
+  const original = points.map((_,i)=>new T.Vector3().fromBufferAttribute(src.attributes.normal,i));
   const n = new T.Vector3(), g = new T.BufferGeometry();
   const count = src.index.count/3*10;
   const positions = new T.BufferAttribute(new Float32Array(count*3),3);
   const normals = new T.BufferAttribute(new Float32Array(count*3),3);
+  const rest = padded && new T.BufferAttribute(new Float32Array(count*3),3);
   const cut = padded && new T.BufferAttribute(new Float32Array(count*4),4);
   const uv = new T.BufferAttribute(new Float32Array(count*2),2);
   const baked = new T.BufferAttribute(new Float32Array(count*2),2);
@@ -53,7 +54,9 @@ export function refine(mesh:T.Mesh<T.BufferGeometry,T.Material>) {
       const v = y/3, u = x/3, w = 1-u-v;
       q.copy(points[a]).multiplyScalar(w).addScaledVector(points[b],u).addScaledVector(points[c],v);
       chord.copy(q);
+      n.copy(original[a]).multiplyScalar(w).addScaledVector(original[b],u).addScaledVector(original[c],v).normalize();
       if (padded) {
+        rest.setXYZ(k,n.x,n.y,n.z);
         chord.multiply(half).add(center);
         q.multiplyScalar(norm(q,power)**(-1/power));
         n.set(slope(q.x),slope(q.y),slope(q.z)).divide(half).normalize();
@@ -64,7 +67,6 @@ export function refine(mesh:T.Mesh<T.BufferGeometry,T.Material>) {
         const scale = r ? (radii[a]*w+radii[b]*u+radii[c]*v)/r : 1;
         q.x *= scale;
         q.z *= scale;
-        n.copy(original[a]).multiplyScalar(w).addScaledVector(original[b],u).addScaledVector(original[c],v).normalize();
       }
       const gap = q.distanceToSquared(chord);
       deviation = Math.max(deviation,gap);
@@ -94,7 +96,7 @@ export function refine(mesh:T.Mesh<T.BufferGeometry,T.Material>) {
   g.setAttribute('uv2',baked);
   g.setAttribute('roomLamp',rooms);
   g.setAttribute('sunTransfer',transfer);
-  if (padded) g.setAttribute('cut',cut);
+  if (padded) g.setAttribute('cut',cut).setAttribute('bakedNormal',rest);
   mesh.geometry = g;
   return padded;
 }

@@ -4,7 +4,7 @@ interface Window {
   HVExport: any;
   THREE: any;
   HVLightmap: any;
-  HVBounce: { sun:string, chroma:string };
+  HVBounce: { sun:string, chroma:string, directions?:Record<string,string> };
   HVReflections: string;
   HV_META: any;
   HV_GLB_B64: string;

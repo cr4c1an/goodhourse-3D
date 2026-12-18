@@ -48,7 +48,7 @@ export function bedding(o:T.Mesh<T.BufferGeometry,T.Material>) {
     p.getX(i),p.getY(i),p.getZ(i),n.getX(i),n.getY(i),n.getZ(i),light.getX(i),light.getY(i),
     sun.array[4*i],sun.array[4*i+1],sun.array[4*i+2],sun.array[4*i+3],room.getX(i)
   ]);
-  const vertices=[], normals=[], uv=[], baked=[], solar=[], lamps=[], indices=[];
+  const vertices=[], normals=[], rest=[], uv=[], baked=[], solar=[], lamps=[], indices=[];
   const dir = new T.Vector3();
   function patch(f:number[][]) {
     const start = vertices.length/3;
@@ -61,6 +61,7 @@ export function bedding(o:T.Mesh<T.BufferGeometry,T.Material>) {
       const dz = (fold(u,v+.003).lift-lift)/.003;
       dir.set(nx-ny*w*dx,ny,nz-ny*w*dz).normalize();
       normals.push(dir.x,dir.y,dir.z);
+      rest.push(nx,ny,nz);
       uv.push(weft/.46,blanket ? .5+z/.457 : warp/.38);
       baked.push(s,t);
       solar.push(Math.round(r),Math.round(g),Math.round(b),Math.round(a));
@@ -75,6 +76,7 @@ export function bedding(o:T.Mesh<T.BufferGeometry,T.Material>) {
   const g = new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
   g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+  g.setAttribute('bakedNormal',new T.Float32BufferAttribute(rest,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   g.setAttribute('uv2',new T.Float32BufferAttribute(baked,2));
   g.setAttribute('sunTransfer',new T.Uint8BufferAttribute(solar,4,true));
