@@ -61,15 +61,17 @@ function fireEquipment(component, find, lawn: number) {
   const { obj, data } = component('HVC009');
   const cap = bounds(find('mesh_6210')).min.y - obj.position.y;
   obj.position.y = lawn;
-  const profile = [[0, 0], [.15, 0], [.15, .055], [.115, .055], [.095, .09],
-    [.095, .40], [.12, .40], [.12, .435], [.105, .435], [.105, .74],
-    [.124, .765], [.124, .80], [.095, .80], [.095, cap], [0, cap]];
+  const profile = [[0, 0], [.145, 0], [.15, .005], [.15, .049], [.144, .055], [.115, .055], [.095, .09],
+    [.095, .395], [.1, .40], [.117, .40], [.12, .403], [.12, .432], [.117, .435], [.105, .435],
+    [.105, .74], [.124, .765], [.124, .794], [.118, .80], [.10, .80], [.095, .805],
+    [.095, cap-.004], [.095, cap], [0, cap]];
   const red = new T.MeshStandardMaterial({ color: 0xc8352c, roughness: .42 });
   add(obj, 'HydrantBody', merge([
     new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), 32),
     cylinder(.071, .32, 0).rotateZ(Math.PI / 2).translate(0, .61, 0)
   ]), red, data);
-  add(obj, 'HydrantTrim', merge([cylinder(.121, .012, .418), ...[-1, 1].map(side =>
+  // 取箍带的内切半径检查包覆，24 边形的边中点也要在筒身外侧。
+  add(obj, 'HydrantTrim', merge([cylinder(.122, .012, .418), ...[-1, 1].map(side =>
     cylinder(.079, .05, 0).rotateZ(Math.PI / 2).translate(.176 * side, .61, 0)
   )]), metal, data);
 

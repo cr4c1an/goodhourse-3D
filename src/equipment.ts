@@ -88,7 +88,8 @@ function portable(component, find, plate:T.Material) {
     drum(.013,.011,0).rotateX(Math.PI/2).translate(0,.541,.044)
   ]);
   const head = merge([
-    drum(.035,.021,.508,8),drum(.026,.064,.548),
+    // 八角接头的对边净距要大于瓶口直径 66 mm。
+    drum(.037,.021,.508,8),drum(.026,.064,.548),
     new T.BoxGeometry(.033,.021,.021).translate(-.007,.581,0),
     drum(.007,.035,0).rotateX(Math.PI/2).translate(-.009,.589,0),
     drum(.013,.059,0).rotateZ(Math.PI/2).translate(-.035,.546,0),
@@ -133,9 +134,10 @@ function hydrant(component, find, plate:T.Material) {
       drum(.026,.028,0,6).rotateZ(Math.PI/2).translate(.219*side,.61,0));
     for (let j=0;j<12;j++) iron.push(new T.BoxGeometry(.037,.013,.012)
       .translate(0,.079,0).rotateX(j*Math.PI/6).translate(.178*side,.61,0));
+    iron.push(drum(.007,.023,0,12).rotateX(Math.PI/2).translate(.072*side,.418,.101));
     const leash = new T.CatmullRomCurve3([
       new T.Vector3(.174*side,.54,.037),new T.Vector3(.161*side,.398,.069),
-      new T.Vector3(.115*side,.374,.072),new T.Vector3(.072*side,.426,.087)
+      new T.Vector3(.115*side,.374,.072),new T.Vector3(.072*side,.418,.108)
     ]);
     const count = Math.ceil(leash.getLength()/.017);
     for (let i=0;i<=count;i++) {
