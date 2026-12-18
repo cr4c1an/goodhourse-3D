@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { filterSun } from './sun-shadow';
 import { usePlanar } from './planar';
+import { glassRain, rainRipples } from './wet';
 import { refraction } from './pool';
 import zones from './probes.json';
 
@@ -152,7 +153,7 @@ function glazing(m: T.Material) {
       if (hvInside<1.) image += hvRead(0,hvP,r,blur)*(1.-hvInside)*1.65;
       if (hvInside>0.) image += hvRead(hvRoom(hvP),hvP,r,blur)*hvInside;
       ${HV.perf.studio ? `
-        if (hvKind==4 && abs(dot(hvPlane.xyz,n))>.999 && hvDistance(hvP)<.09) {
+        if (hvKind==4 && abs(dot(hvPlane.xyz,normalize(hvN)))>.999 && hvDistance(hvP)<.09) {
           vec3 outside = hvPlanar(hvP,vec2(0.),.65+hvHaze*8.);
           image = mix(image,outside, .89*(1.-hvInside));
         }
@@ -167,6 +168,7 @@ function glazing(m: T.Material) {
       outgoingLight += vec3(.36,.41,.44)*hvHaze*(.06+brightness);
       #include <output_fragment>
     `);
+    if (HV.perf.studio) glassRain(shader);
   };
   glass.customProgramCacheKey = () => 'HV_Window';
   return glass;
@@ -181,6 +183,7 @@ function poolWater() {
     useProbe(shader);
     if (HV.perf.studio) usePlanar(shader);
     filterSun(shader);
+    if (HV.perf.studio) rainRipples(shader);
     Object.assign(shader.uniforms,{
       hvSunDir:sky.sunDir, hvSunPower:sky.sunPower, hvSunColor:sky.sunColor,
       hvHour:sky.hour, hvRain:sky.rain
@@ -195,6 +198,7 @@ function poolWater() {
       vec4 wave = sin(phase + hvHour*vec4(3.,5.,-6.,7.));
       vec2 slope = vec2(wave.x+wave.z*.5+wave.w*.44, wave.y+wave.w*.5-wave.z*.42);
       vec3 wn = normalize(vec3(slope.x*(.022+.036*hvRain),1.,slope.y*(.028+.05*hvRain)));
+      ${HV.perf.studio ? 'if (rainRate>0.) { wn.xz += hvRipple(q)*.085; wn=normalize(wn); }' : ''}
       normal = mat3(viewMatrix)*wn;
     `).replace('#include <output_fragment>',`
       vec3 view = normalize(hvView);

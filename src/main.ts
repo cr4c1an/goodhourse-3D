@@ -90,7 +90,9 @@ export function start() {
 
   /* ---------------- 特效 ---------------- */
   const fire = HV.fxSys.Fire(scene);
-  const rain = HV.fxSys.Rain(scene, { count: 800, w: 17, d: 15, h: 9, x: 0, z: 0, y: -0.5 });
+  const rain = HV.fxSys.Rain(scene, HV.perf.studio ?
+    { count: 3100, w: 28, d: 30, h: 11, x: 0, z: 3, y: -.5 } :
+    { count: 800, w: 17, d: 15, h: 9, x: 0, z: 0, y: -.5 });
   const airflow = HV.fxSys.Airflow(scene);
   const flows = HV.fxSys.FlowLines(scene);
   const evac = HV.fxSys.EvacRoute(scene);

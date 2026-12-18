@@ -28,7 +28,7 @@ export function usePlanar(shader) {
 const X = new T.Vector3(1,0,0), Y = new T.Vector3(0,1,0), Z = new T.Vector3(0,0,1);
 
 function panel(type: number, box: T.Box3, normal: T.Vector3) {
-  const up = type===2 || type===3 ? Z.clone().negate() : Y;
+  const up = normal===Y ? Z.clone().negate() : Y;
   const right = new T.Vector3().crossVectors(normal,up);
   const size = box.getSize(new T.Vector3());
   const center = box.getCenter(new T.Vector3());
@@ -42,6 +42,7 @@ export function createPlanar() {
   const dressing = panel(1,bounds('mirror_5080'),X);
   const mirror2 = panel(1,bounds('mirror_5226'),X);
   const water = panel(2,new T.Box3().setFromObject(HV.site.getObjectByName('POOL_water')),Y);
+  const forecourt = panel(5,new T.Box3().setFromObject(HV.site.getObjectByName('CTX_FORECOURT')),Y);
   const area = (...p:number[]) => new T.Box3(new T.Vector3().fromArray(p),new T.Vector3().fromArray(p,3));
   const ground = panel(3,area(-6,.02,-4.5,6,.02,4.5),Y);
   const upper = panel(3,area(-6,3.62,-4.5,6,3.62,4.85),Y);
@@ -67,6 +68,8 @@ export function createPlanar() {
       return;
     }
     if (y>-.34 && eye.distanceToSquared(water.center)<144 && frustum.intersectsBox(water.box)) return water;
+    if (HV.app.rain.amount.value && y>-.34 && y<5 && z>7 && Math.abs(x)<9 &&
+        frustum.intersectsBox(forecourt.box)) return forecourt;
     if (eye.lengthSq()>36*36) return;
     const side = Math.abs(z)-4.5>Math.abs(x)-6 ? (z>0 ? south : north) : (x>0 ? east : west);
     if (frustum.intersectsBox(side.box)) return side;
@@ -99,7 +102,7 @@ export function createPlanar() {
     // 开关灯后亮度还会渐变一段时间。反射跟着电路的实际值走，不额外触发太阳投影。
     const still = moved<1e-8 && revision===HV.perf.revision && light===HV.perf.shadowPasses &&
       tint.equals(HV.lighting.lampColor.value) && !levels.some((v,i)=>Math.abs(v-previous[i])>.016);
-    const interval = type===1 && HV.perf.p95<22 ? 0 : [0,30,47,64,64][type];
+    const interval = type===1 && HV.perf.p95<22 ? 0 : [0,30,47,64,64,64][type];
     if (next===surface && (still || (moved<.25 && now-time<interval))) return 0;
     time = now;
     surface = next;

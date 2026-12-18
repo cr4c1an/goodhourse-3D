@@ -299,20 +299,31 @@
     geo.setAttribute('position', new T.BufferAttribute(pos, 3));
     geo.setAttribute('color', new T.BufferAttribute(colors, 4));
     const mat = new T.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+    if (HV.perf.studio) mat.onBeforeCompile = shader=>{
+      shader.uniforms.rainDay = HV.app.skyUniforms.daylight;
+      shader.vertexShader = 'uniform float rainDay;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+        #include <project_vertex>
+        float depth = -mvPosition.z;
+        vColor.a *= (.27+.73*rainDay)*smoothstep(.55,2.9,depth)*(1.-smoothstep(14.,32.,depth));
+      `);
+    };
     const lines = new T.LineSegments(geo, mat);
     lines.frustumCulled = false;
     lines.visible = false;   // 默认关闭：off 状态下静态雨丝会变成悬空竖线
     scene.add(lines);
     let on = false;
+    const elapsed = {value:0}, amount = {value:0};
     return {
-      lines: lines,
+      lines, elapsed, amount,
       set: function (v, rate = 15) {
         on = v;
         lines.visible = v;
+        amount.value = v ? rate/30 : 0;
         geo.setDrawRange(0, Math.round(n * Math.min(1, rate / 30)) * 2);
       },
       update: function (dt) {
         if (!on) return;
+        elapsed.value += dt;
         const p = geo.attributes.position.array;
         for (let i = 0; i < geo.drawRange.count / 2; i++) {
           const o = i * 6;

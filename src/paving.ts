@@ -1,6 +1,8 @@
 import * as T from 'three';
 import { filterSun } from './sun-shadow';
 import { seeded } from './landscape';
+import { usePlanar } from './planar';
+import { rainRipples } from './wet';
 
 // 600×300 mm 错缝铺装。颜色与倒角法线共享同一条砖缝，不再按地坪包围盒拉伸。
 let albedo:T.Texture, relief:T.Texture;
@@ -69,10 +71,33 @@ export function damp(shader) {
   `);
 }
 
+function puddles(shader) {
+  usePlanar(shader);
+  rainRipples(shader);
+  shader.uniforms.waterField = HV.app.skyUniforms.cloudAtlas;
+  shader.vertexShader = 'varying vec3 hvPath;\n'+shader.vertexShader.replace(
+    '#include <worldpos_vertex>', '#include <worldpos_vertex>\n hvPath=(modelMatrix*vec4(transformed,1.)).xyz;');
+  shader.fragmentShader = 'varying vec3 hvPath; uniform sampler2D waterField;\n'+shader.fragmentShader
+    .replace('#include <output_fragment>',`
+      if (hvKind==5 && wet>0. && hvDistance(hvPath)<.01) {
+        vec2 at = hvPath.xz;
+        float field = texture2D(waterField,at*.097).r;
+        float pool = smoothstep(.49,.62,field+.056*rainRate);
+        vec2 slope = (normal*mat3(viewMatrix)).xz;
+        vec2 wave = .039*hvRipple(at);
+        vec3 refl = hvPlanar(hvPath,(.07-.05*pool)*slope+wave,3.9-2.35*pool);
+        float f = pow(1.-max(0.,dot(normal,normalize(vViewPosition))),4.);
+        float weight = (.044+.56*f)*(.38+2.6*pool);
+        outgoingLight = mix(outgoingLight,refl,min(.77,weight));
+      }
+      #include <output_fragment>
+    `);
+}
+
 export function paths() {
   const material = new T.MeshStandardMaterial({name:'pave_WEB'});
   paving(material);
-  material.onBeforeCompile = shader => { filterSun(shader); damp(shader); };
+  material.onBeforeCompile = shader => { filterSun(shader); damp(shader); puddles(shader); };
   for (const name of ['CTX_FORECOURT','CTX_POOLTERRACE']) {
     const pad = HV.site.getObjectByName(name);
     pavingUV(pad);
